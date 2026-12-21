@@ -1,0 +1,15 @@
+{
+  "participants": ["Sam Rivers", "Ion Marin"],
+  "threadName": "Ion Marin_2",
+  "messages": [
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [],
+      "senderName": "Ion Marin",
+      "text": "salut",
+      "timestamp": 1689000000000,
+      "type": "text"
+    }
+  ]
+}

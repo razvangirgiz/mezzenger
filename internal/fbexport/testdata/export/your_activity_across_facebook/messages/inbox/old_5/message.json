@@ -1,0 +1,14 @@
+{
+  "participants": [
+    {"name": "Sam Rivers"},
+    {"name": "Ioana Marin"}
+  ],
+  "messages": [
+    {
+      "sender_name": "Ioana Marin",
+      "timestamp_ms": 1689000000000,
+      "content": "salut",
+      "type": "Generic"
+    }
+  ]
+}

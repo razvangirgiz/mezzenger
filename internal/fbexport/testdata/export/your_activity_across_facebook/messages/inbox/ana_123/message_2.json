@@ -1,0 +1,42 @@
+{
+  "participants": [
+    {"name": "Sam Rivers"},
+    {"name": "Ana Pop"}
+  ],
+  "messages": [
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1690000000000,
+      "content": "Bun\u00c4\u0083, ai trimis factura?",
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1690000000000,
+      "content": "unu",
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1690000000000,
+      "content": "doi",
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1689999990000,
+      "share": {"link": "https://example.com/factura"},
+      "type": "Share"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 0,
+      "content": "no timestamp",
+      "type": "Generic"
+    }
+  ],
+  "title": "Ana Pop",
+  "is_still_participant": true,
+  "thread_path": "inbox/ana_123",
+  "thread_type": "Regular"
+}

@@ -1,0 +1,39 @@
+{
+  "participants": [
+    {"name": "Sam Rivers"},
+    {"name": "Ana Pop"}
+  ],
+  "messages": [
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1690000030000,
+      "photos": [
+        {"uri": "messages/inbox/ana_123/photos/1.jpg", "creation_timestamp": 1690000030}
+      ],
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Sam Rivers",
+      "timestamp_ms": 1690000025000,
+      "content": "You unsent a message.",
+      "is_unsent": true,
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1690000020000,
+      "content": "Mul\u00c8\u009bumesc!",
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Sam Rivers",
+      "timestamp_ms": 1690000010000,
+      "content": "Da, acum trimit.",
+      "type": "Generic"
+    }
+  ],
+  "title": "Ana Pop",
+  "is_still_participant": true,
+  "thread_path": "inbox/ana_123",
+  "thread_type": "Regular"
+}

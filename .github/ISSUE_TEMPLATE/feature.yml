@@ -1,0 +1,15 @@
+name: Feature request
+description: Something Mezzenger should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The need matters more than the solution. Please use invented names in examples.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?

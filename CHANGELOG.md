@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.6.0 (2026-12-21)
+
+The first public release. Earlier versions were private, and their notes are kept here for reference.
+
+- `login` expects cookies from facebook.com by default. Pass `-platform messenger` for cookies from messenger.com. Saved sessions are not affected.
+- The offline templates of `suggest_reply` are in English, and in Romanian when the conversation is.
+- Conversations are linked to live threads only after you confirm the exact destination with `link_chat` or `mezzenger link-chat`. Schema 19 clears links that older versions made by name. Update every binary that opens the archive, `memory-reader` included.
+- `contrib/vision-embed` holds the source of the macOS helper that `search_by_image` needs.
+- Dependencies and the Go toolchain are updated for known vulnerabilities.
+
+## 0.5.0 (2026-12-19)
+
+- Local image search, multilingual retrieval and a restricted read-only archive server.
+- The `memory-reader` helper for local cross-platform search.
+- Visibility rules apply before ranking, and withdrawn media no longer resurfaces through message tools.
+
+## 0.4.1 (2026-11-19)
+
+- Webhook posts are signed the [Standard Webhooks](https://www.standardwebhooks.com) way. This breaks receivers written for 0.4.0: `X-Mezzenger-Signature` and `X-Mezzenger-Delivery` are gone.
+- `401`, `403` and `404` pause delivery and keep the events.
+
+## 0.4.0 (2026-11-19)
+
+- Outbound webhook for new live messages, with an outbox and retries.
+
+## 0.3.0 (2026-11-09)
+
+- `work_inbox`, feed checkpoints in save order, and live status in the inbox tools.
+- Sending requires approval of a saved draft's exact recipient and revision.
+- `demo` and `check-mcp`.

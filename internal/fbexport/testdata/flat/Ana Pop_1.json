@@ -1,0 +1,69 @@
+{
+  "participants": ["Sam Rivers", "Ana Pop"],
+  "threadName": "Ana Pop_1",
+  "messages": [
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [],
+      "senderName": "Ana Pop",
+      "text": "Bună, ai trimis factura?",
+      "timestamp": 1690000000000,
+      "type": "text"
+    },
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [{"actor": "Sam Rivers", "reaction": "😍"}],
+      "senderName": "Sam Rivers",
+      "text": "Da, acum trimit.",
+      "timestamp": 1690000010000,
+      "type": "text"
+    },
+    {
+      "isUnsent": false,
+      "media": [{"uri": "Failed to download media"}],
+      "reactions": [],
+      "senderName": "Ana Pop",
+      "text": "",
+      "timestamp": 1690000020000,
+      "type": "media"
+    },
+    {
+      "isUnsent": true,
+      "media": [],
+      "reactions": [],
+      "senderName": "Sam Rivers",
+      "text": "You unsent a message.",
+      "timestamp": 1690000030000,
+      "type": "placeholder"
+    },
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [],
+      "senderName": "Ana Pop",
+      "text": "https://example.com/factura",
+      "timestamp": 1690000040000,
+      "type": "link"
+    },
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [],
+      "senderName": "Ana Pop",
+      "text": "unu",
+      "timestamp": 1690000040000,
+      "type": "text"
+    },
+    {
+      "isUnsent": false,
+      "media": [],
+      "reactions": [],
+      "senderName": "Ana Pop",
+      "text": "doi",
+      "timestamp": 1690000040000,
+      "type": "text"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "participants": [
+    {"name": "Sam Rivers"},
+    {"name": "Ana Pop"},
+    {"name": "Mihai Ionescu"}
+  ],
+  "messages": [
+    {
+      "sender_name": "Mihai Ionescu",
+      "timestamp_ms": 1691000009000,
+      "content": "Plec\u00c4\u0083m la 8.",
+      "type": "Generic"
+    },
+    {
+      "sender_name": "Ana Pop",
+      "timestamp_ms": 1691000005000,
+      "content": "Ok",
+      "type": "Generic"
+    }
+  ],
+  "title": "Transport",
+  "is_still_participant": true,
+  "thread_path": "archived_threads/transport_9",
+  "thread_type": "RegularGroup"
+}
