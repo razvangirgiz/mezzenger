@@ -56,6 +56,10 @@ type Options struct {
 	// Embedder builds the vectors behind semantic_search. Nil uses the offline
 	// hash embedder, unless EmbeddingsDisabled is set.
 	Embedder embed.Embedder
+	// WarmEmbedder is called in the background when a tool is used after a
+	// pause, so a model that unloads when idle is ready for the next search.
+	// Set it only for a model on this machine. Optional.
+	WarmEmbedder embed.Embedder
 	// Webhook describes the outbound webhook for archive_overview: "off", or
 	// where it posts and which events.
 	Webhook string
@@ -145,6 +149,9 @@ func New(st *store.Store, opts Options) *mcp.Server {
 	s.addSemanticTools(srv)
 	s.addArchiveTools(srv)
 	srv.AddReceivingMiddleware(refreshAliases(st))
+	if opts.WarmEmbedder != nil && !opts.EmbeddingsDisabled {
+		srv.AddReceivingMiddleware((&embedWarmer{emb: opts.WarmEmbedder}).middleware)
+	}
 	formatSetting := opts.AnswerFormat
 	if opts.CompactOutput {
 		formatSetting = AnswerFormatText

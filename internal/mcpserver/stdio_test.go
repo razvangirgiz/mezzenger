@@ -328,7 +328,7 @@ func TestContactTagsOnBuiltBinary(t *testing.T) {
 	copied := filepath.Join(dir, "copy.db")
 	copyDB(t, original, copied)
 
-	client := startStdio(t, bin, copied)
+	client := startStdio(t, bin, copied, "-compact-tools=false")
 	names := client.toolNames(t)
 	seen := map[string]bool{}
 	for _, name := range names {

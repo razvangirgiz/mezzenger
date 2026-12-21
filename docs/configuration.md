@@ -20,7 +20,7 @@ Off by default. [mcp.md](mcp.md#send_message) explains drafts, approval and the 
 
 | Variable | Flag | Meaning |
 | --- | --- | --- |
-| `MEZZENGER_COMPACT_TOOLS` | `-compact-tools` | List the core tools only. The others can still be called by name. |
+| `MEZZENGER_COMPACT_TOOLS` | `-compact-tools` | On by default: `tools/list` shows the [core tools](mcp.md#catalog-and-migration). `MEZZENGER_COMPACT_TOOLS=0` or `-compact-tools=false` lists every tool, including tags, notes, labels and facts. |
 | `MEZZENGER_COMPACT_OUTPUT` | `-compact-output` | Return each result once, as text, without the duplicate JSON. |
 | `MEZZENGER_ANSWER_FORMAT` | | `auto` (default: text for assistant clients, JSON for the rest), `text` or `full`. |
 | `MEZZENGER_DEBUG` | | Any value turns on debug logs for the live client. They can contain message text. |
@@ -47,7 +47,7 @@ All of it is off by default and runs on this machine. Set a variable to `local` 
 - `MEZZENGER_EMBED_CMD`, a program that reads `{"texts":[...]}` on stdin and writes `{"vectors":[[...]]}` on stdout.
 - `MEZZENGER_EMBED_URL`, an OpenAI-compatible embeddings URL. `MEZZENGER_EMBED_MODEL` and `MEZZENGER_EMBED_API_KEY` are optional. The key is sent only to that URL.
 
-When a local command or loopback HTTP embedder is configured, the server can also process the backlog in the background. Automatic HTTP indexing accepts only localhost or a loopback address and refuses redirects. An explicitly requested search can still send text to a configured external endpoint. Use only a trusted embedder.
+When a local command or loopback HTTP embedder is configured, the server can also process the backlog in the background. Automatic HTTP indexing accepts only localhost or a loopback address and refuses redirects. The same local endpoint also gets one short fixed text, never a message, when a tool is used after five quiet minutes. That loads a model the server had unloaded before the first search needs it. An explicitly requested search can still send text to a configured external endpoint. Use only a trusted embedder.
 
 `MEZZENGER_EMBED_CMD` wins when both are set. `MEZZENGER_EMBED=off` disables vectors. `semantic_search` then uses the same lexical search as `search_messages`, and it does the same when the configured embedder returns an error.
 

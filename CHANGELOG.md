@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `tools/list` shows the 20 core tools by default (24 with sending enabled), about half the size of the full list. This hides the tools for tags, notes, facts and chat labels, and the older tool names. Set `MEZZENGER_COMPACT_TOOLS=0` if you use them. Direct calls work as before.
+- `search` is faster: the word search runs while the model reads the query, vectors are compared on several cores, and a new message no longer reloads every stored vector.
+- When `MEZZENGER_EMBED_URL` is on this machine, the first tool used after five minutes wakes the model in the background. The first search after a pause no longer has to wait for it to load, unless that search is the first call.
 - Building from source needs Go 1.27 or later.
 - mautrix-meta v0.2612.0 brings upstream fixes for registering an encrypted device and for group messages that some accounts did not receive.
 

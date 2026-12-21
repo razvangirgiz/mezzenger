@@ -28,7 +28,7 @@ func TestCompactToolDiscovery(t *testing.T) {
 						t.Errorf("%s unexpected output schema for %s", name, tool.Name)
 					}
 				}
-				for _, tool := range []string{"search", "search_by_image", "read_messages", "get_media", "find_contacts", "get_status", "catch_up", "save_reply_draft"} {
+				for _, tool := range []string{"search", "search_by_image", "read_messages", "get_media", "find_contacts", "get_status", "catch_up", "save_reply_draft", "link_chat"} {
 					if !listed[tool] {
 						t.Errorf("missing primary tool %s", tool)
 					}
@@ -62,7 +62,7 @@ func TestCompactToolsCLI(t *testing.T) {
 	for _, tc := range []struct {
 		env, flag string
 		compact   bool
-	}{{"", "-compact-output", false}, {"1", "", true}, {"1", "-compact-tools=false", false}, {"0", "-compact-tools", true}} {
+	}{{"", "-compact-output", true}, {"1", "", true}, {"0", "", false}, {"false", "", false}, {"", "-compact-tools=false", false}, {"0", "-compact-tools", true}} {
 		t.Setenv("MEZZENGER_COMPACT_TOOLS", tc.env)
 		flags := []string{"-archive-only"}
 		if tc.flag != "" {

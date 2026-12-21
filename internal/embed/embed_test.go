@@ -134,3 +134,20 @@ func nameOf(e Embedder) string {
 	}
 	return e.Name()
 }
+
+func TestDotMatchesASimpleSum(t *testing.T) {
+	for n := range 11 {
+		a, b := make([]float32, n), make([]float32, n+2)
+		var want float64
+		for i := range a {
+			a[i], b[i] = float32(i+1), float32(2*i-3)
+			want += float64(a[i]) * float64(b[i])
+		}
+		if got := Dot(a, b); got != want {
+			t.Errorf("n=%d: got %v, want %v", n, got, want)
+		}
+		if got := Dot(b, a); got != want {
+			t.Errorf("n=%d, longer first: got %v, want %v", n, got, want)
+		}
+	}
+}

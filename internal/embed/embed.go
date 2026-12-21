@@ -150,11 +150,21 @@ func Dot(a, b []float32) float64 {
 	if len(b) < n {
 		n = len(b)
 	}
-	var s float64
-	for i := 0; i < n; i++ {
-		s += float64(a[i]) * float64(b[i])
+	a, b = a[:n], b[:n]
+	// Four running sums let the CPU overlap the additions. They stay float64,
+	// so scores and their ties do not depend on the order of the values.
+	var s0, s1, s2, s3 float64
+	for len(a) >= 4 && len(b) >= 4 {
+		s0 += float64(a[0]) * float64(b[0])
+		s1 += float64(a[1]) * float64(b[1])
+		s2 += float64(a[2]) * float64(b[2])
+		s3 += float64(a[3]) * float64(b[3])
+		a, b = a[4:], b[4:]
 	}
-	return s
+	for i := range a {
+		s0 += float64(a[i]) * float64(b[i])
+	}
+	return s0 + s1 + s2 + s3
 }
 
 // Encode stores a vector as little-endian float32 bytes.

@@ -81,7 +81,7 @@ A [webhook](docs/webhooks.md) can wake an agent when a message arrives, instead 
 | Catch up | `catch_up`, `work_inbox`, `unread_digest`, `feed`, `summarize_chat` |
 | Search | `search` (words and meaning together), `search_messages`, `semantic_search`, `search_by_image` |
 | Read | `list_chats`, `read_messages`, `get_message`, `get_media` |
-| Know people | `find_contacts`, `get_contact`, `list_group_members`, plus local tags, notes, facts and next steps |
+| Know people | `find_contacts`, `get_contact`, `get_group_info`, plus local tags, notes, facts and next steps (start with `MEZZENGER_COMPACT_TOOLS=0` to list these tools) |
 | Answer | `suggest_reply`, `save_reply_draft`, and with sending on `send_message`, `react_to_message`, `edit_message`, `unsend_message` |
 | Check | `get_status` |
 

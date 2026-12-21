@@ -118,7 +118,7 @@ Serve flags:
                MEZZENGER_SEND_ALLOW_GROUPS=<chat_id,...> allows only these groups,
                MEZZENGER_REACT_WITHOUT_APPROVAL=1 sends reactions without the approval prompt.
                Every write is journaled to sent-messages.jsonl beside the database.
-  -compact-tools  list core tools only, keep legacy calls available (MEZZENGER_COMPACT_TOOLS=1)
+  -compact-tools=false  list every tool, not only the core ones (or MEZZENGER_COMPACT_TOOLS=0)
   -compact-output  each result once, as text, without duplicate JSON (or MEZZENGER_COMPACT_OUTPUT=1)
   Output format (environment): MEZZENGER_ANSWER_FORMAT=auto (default: text for assistant clients,
                full JSON for scripts), text, or full.
@@ -159,7 +159,7 @@ func serveCmd(args []string) {
 	allowSend := fs.Bool("allow-send", sendAllowed(false), "register send_message (or set MEZZENGER_ALLOW_SEND=1)")
 	clientApprovalOnly := fs.Bool("send-client-approval-only", false, "ignore approve-draft approvals; every send asks the user in the MCP client (or MEZZENGER_SEND_CLIENT_APPROVAL_ONLY=1)")
 	withoutApproval := fs.Bool("send-without-approval", strings.TrimSpace(os.Getenv("MEZZENGER_SEND_WITHOUT_APPROVAL")) == "1", "send drafts without asking the user; limits, group rules and the journal still apply (or MEZZENGER_SEND_WITHOUT_APPROVAL=1)")
-	compactTools := fs.Bool("compact-tools", os.Getenv("MEZZENGER_COMPACT_TOOLS") == "1", "list core MCP tools only, retaining direct access to legacy tools")
+	compactTools := fs.Bool("compact-tools", compactToolsFromEnv(), "list the core MCP tools only; the others still answer direct calls (or MEZZENGER_COMPACT_TOOLS=0 to list all)")
 	compact := fs.Bool("compact-output", false, "return each tool result once, as text, without the duplicate structured JSON (or MEZZENGER_COMPACT_OUTPUT=1)")
 	stats := fs.Bool("stats", false, "print archive counts and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
@@ -325,6 +325,11 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		answerFmt = mcpserver.AnswerFormatAuto
 	}
 
+	// Only a model server on this machine is woken without a search request.
+	var warmEmb embed.Embedder
+	if h, ok := bgEmb.(*embed.HTTPEmbedder); ok {
+		warmEmb = h
+	}
 	srv := mcpserver.New(cfg.Store, mcpserver.Options{
 		Version:            ver,
 		DBPath:             cfg.DBPath,
@@ -337,6 +342,7 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		ReplyGenerator:     mcpserver.ReplyGeneratorFromEnv(),
 		Embedder:           emb,
 		EmbeddingsDisabled: embeddingsOff,
+		WarmEmbedder:       warmEmb,
 		CompactOutput:      cfg.Compact,
 		CompactTools:       cfg.CompactTools,
 		AnswerFormat:       answerFmt,
@@ -517,6 +523,16 @@ func backgroundEmbedder(emb embed.Embedder, disabled bool) embed.Embedder {
 			return http.ErrUseLastResponse
 		}},
 	}
+}
+
+// compactToolsFromEnv keeps the short tool list unless the operator asks for
+// all of it.
+func compactToolsFromEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("MEZZENGER_COMPACT_TOOLS"))) {
+	case "0", "false":
+		return false
+	}
+	return true
 }
 
 // sendAllowed is true when the operator passed -allow-send or set MEZZENGER_ALLOW_SEND=1.
