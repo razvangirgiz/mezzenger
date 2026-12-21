@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -122,8 +123,14 @@ func resultText(t *testing.T, res *mcp.CallToolResult) string {
 
 func structured(t *testing.T, res *mcp.CallToolResult) map[string]any {
 	t.Helper()
-	m, ok := res.StructuredContent.(map[string]any)
-	if !ok {
+	// The SDK decodes numbers as json.Number. Decode again to compare them as
+	// plain float64 values.
+	raw, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err = json.Unmarshal(raw, &m); err != nil || m == nil {
 		t.Fatalf("structured content is %T, want object", res.StructuredContent)
 	}
 	return m

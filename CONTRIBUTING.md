@@ -12,7 +12,7 @@ Messenger data is other people's private life. In issues, pull requests, tests a
 
 ## Build and test
 
-You need Go 1.26 or later and a C compiler, because SQLite is built with cgo.
+You need Go 1.27 or later and a C compiler, because SQLite is built with cgo.
 
     make build      # ./mezzenger, with the full-text index
     make test       # the full suite
