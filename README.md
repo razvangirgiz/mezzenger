@@ -1,6 +1,14 @@
-# Mezzenger
+```text
+                ╭──────────────────╮
+██▄ ▄██  ██▀▀▀  │  ▀▀▀▀██  ▀▀▀▀██  │  ██▀▀▀  ██▄  ██  ▄█▀▀▀▀  ██▀▀▀  ██▀▀█▄
+██▀█▀██  ██▄▄   │    ▄█▀     ▄█▀   │  ██▄▄   ██▀█▄██  ██  ▄▄  ██▄▄   ██▄▄█▀
+██   ██  ██     │  ▄█▀     ▄█▀     │  ██     ██  ▀██  ██  ██  ██     ██ ▀█▄
+██   ██  ██▄▄▄  │  ██▄▄▄▄  ██▄▄▄▄  │  ██▄▄▄  ██   ██  ▀█▄▄██  ██▄▄▄  ██  ██
+                ╰─╮╭───────────────╯
+                  ╰╯                  Facebook Messenger for your AI agent.
+```
 
-**Facebook Messenger for your AI agent.** Mezzenger keeps a searchable archive of your own Messenger conversations on your machine and serves it to any MCP client: Claude, Codex, Cursor, Gemini CLI and others.
+**Mezzenger** keeps a searchable archive of your own Messenger conversations on your machine and serves it to any MCP client: Claude, Codex, Cursor, Gemini CLI and others.
 
 Ask instead of scrolling:
 
