@@ -110,7 +110,7 @@ func friendlyLoginError(err error) error {
 		return nil
 	}
 	if errors.Is(err, httpclient.ErrTokenInvalidated) {
-		return fmt.Errorf("Facebook rejected the cookies: the session is expired, invalid, or was logged out; export fresh cookies from messenger.com and try again: %w", err)
+		return fmt.Errorf("Facebook rejected the cookies: the session is expired, invalid, or was logged out: %w", err)
 	}
 	msg := strings.ToLower(err.Error())
 	switch {

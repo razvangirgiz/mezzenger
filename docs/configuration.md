@@ -23,6 +23,7 @@ Off by default. [mcp.md](mcp.md#send_message) explains drafts, approval and the 
 | `MEZZENGER_COMPACT_TOOLS` | `-compact-tools` | On by default: `tools/list` shows the [core tools](mcp.md#catalog-and-migration). `MEZZENGER_COMPACT_TOOLS=0` or `-compact-tools=false` lists every tool, including tags, notes, labels and facts. |
 | `MEZZENGER_COMPACT_OUTPUT` | `-compact-output` | Return each result once, as text, without the duplicate JSON. |
 | `MEZZENGER_ANSWER_FORMAT` | | `auto` (default: text for assistant clients, JSON for the rest), `text` or `full`. |
+| `MEZZENGER_NOTIFY` | | `0` turns off the desktop notification shown once when the live session expires. |
 | `MEZZENGER_DEBUG` | | Any value turns on debug logs for the live client. They can contain message text. |
 
 ## Local media indexing

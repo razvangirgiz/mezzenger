@@ -9,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"log/slog"
 	"math"
@@ -98,7 +97,7 @@ func usage() {
   mezzenger demo [-dir new-path]        try a private archive with fictional conversations
   mezzenger approve-draft -id N -revision N [-db path]  review and approve a draft in a terminal
   mezzenger link-chat -archive <chat> -live <chat> [-db path]  confirm and merge a live conversation
-  mezzenger login -cookies <file>       validate Facebook cookies and save the session
+  mezzenger login [-cookies file]       log in to Facebook in a separate browser window and save the session
   mezzenger stats [-db path]            print archive counts
   mezzenger repair-names [-db path]     re-read names from the Messenger inbox page
   mezzenger retry-media [-expired]      queue failed live media downloads again
@@ -128,6 +127,7 @@ Serve flags:
                MEZZENGER_INDEX_DOCUMENTS=local (PDF, DOCX/XLSX/PPTX/ODF, plain text),
                MEZZENGER_TRANSCRIBE=local (whisper-cli + ffmpeg),
                MEZZENGER_WHISPER_MODEL=<path or filename>.
+  MEZZENGER_NOTIFY=0 turns off the desktop notification when the live session expires.
   Webhook (environment): MEZZENGER_WEBHOOK_URL and MEZZENGER_WEBHOOK_SECRET post new live
                messages, signed; MEZZENGER_WEBHOOK_EVENTS (message_received, message_sent, live, all),
                MEZZENGER_WEBHOOK_CHATS=<chat_id,...>, MEZZENGER_WEBHOOK_TAG=<contact tag>,
@@ -369,7 +369,9 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		liveDone = make(chan struct{})
 		go func() {
 			defer close(liveDone)
+			watch := live.WatchSession(cfg.SessionPath)
 			live.MaintainLive(ctx, filepath.Dir(cfg.SessionPath), live.LiveLockRetry, func(ctx context.Context) (func(), error) {
+				watch.Mark()
 				// The lock is ours until shutdown: post the outbox and run background indexers from here.
 				hookOnce.Do(func() { startWebhook(ctx, cfg, ver, &hookRunning) })
 				indexerOnce.Do(func() { indexer.Start(ctx) })
@@ -390,7 +392,7 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 					slot.Set(nil)
 					closeLive()
 				}, nil
-			})
+			}, watch.Renewed)
 		}()
 	} else if idxCfg.OCROn || idxCfg.DocIndexOn || idxCfg.TranscribeOn || idxCfg.VisualOn || idxCfg.Embedder != nil {
 		indexer.Start(ctx)
@@ -543,22 +545,30 @@ func sendAllowed(flag bool) bool {
 	return strings.TrimSpace(os.Getenv("MEZZENGER_ALLOW_SEND")) == "1"
 }
 
-func startLive(ctx context.Context, st *store.Store, sessionPath string, logger zerolog.Logger) (*live.Syncer, func(), error) {
-	tracker := live.NewStatusTracker(live.StatusPath(sessionPath))
-	// The last time a live owner recorded data: messages after it that the
-	// first inbox snapshot brings were missed while serve was down.
-	lastSync := tracker.Snapshot().LastSync
-	// The webhook hears when the session expires, and when it is back.
-	tracker.OnChange(func(prev, state, detail string) {
+// liveStateHook tells the owner when the session expires, and the webhook also
+// when it is back.
+func liveStateHook(ctx context.Context, st *store.Store, notify func(title, text string)) func(prev, state, detail string) {
+	return func(prev, state, detail string) {
 		expired := state == live.StatusExpired && prev != live.StatusExpired
 		back := state == live.StatusConnected && prev == live.StatusExpired
 		if !expired && !back {
 			return
 		}
+		if expired {
+			notify("Messenger session expired", "New messages are not saved. Run: mezzenger login")
+		}
 		if err := st.EnqueueWebhookLive(context.WithoutCancel(ctx), state, detail); err != nil {
 			log.Printf("webhook: live event not queued: %v", err)
 		}
-	})
+	}
+}
+
+func startLive(ctx context.Context, st *store.Store, sessionPath string, logger zerolog.Logger) (*live.Syncer, func(), error) {
+	tracker := live.NewStatusTracker(live.StatusPath(sessionPath))
+	// The last time a live owner recorded data: messages after it that the
+	// first inbox snapshot brings were missed while serve was down.
+	lastSync := tracker.Snapshot().LastSync
+	tracker.OnChange(liveStateHook(ctx, st, notifyDesktop))
 	tracker.StartHeartbeat(ctx)
 	tracker.Set(live.StatusConnecting, "")
 	fail := func(err error) (*live.Syncer, func(), error) {
@@ -706,71 +716,6 @@ func repairNamesCmd(args []string) {
 		log.Fatal(err)
 	}
 	fmt.Printf("Groups renamed: %d\nLive people still without a name: %d\n", stats.GroupsRenamed, stats.StillUnnamed)
-}
-
-func loginCmd(args []string) {
-	fs := flag.NewFlagSet("login", flag.ExitOnError)
-	fs.SetOutput(os.Stderr)
-	db := fs.String("db", defaultDBPath(), "SQLite database file; the session is stored next to it")
-	cookieFile := fs.String("cookies", "", "file with Facebook cookies (JSON, Netscape, header or cURL)")
-	platform := fs.String("platform", "facebook", "site the cookies come from: facebook or messenger")
-	sessionPath := fs.String("session", "", "session file path (default next to the database)")
-	fs.Parse(args)
-
-	if strings.TrimSpace(*cookieFile) == "" {
-		fmt.Fprintln(os.Stderr, "login: -cookies is required")
-		fs.Usage()
-		os.Exit(2)
-	}
-	data, err := readCookieFile(*cookieFile)
-	if err != nil {
-		log.Fatal(err)
-	}
-	values, err := live.ParseCookies(data)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err = live.ValidateCookies(values); err != nil {
-		log.Fatal(err)
-	}
-	path := *sessionPath
-	if path == "" {
-		path = live.DefaultSessionPath(*db)
-	}
-	session := &live.Session{
-		Platform: *platform,
-		Cookies:  values,
-		SavedAt:  time.Now(),
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	account, err := live.Login(ctx, session, newLiveLogger())
-	if err != nil {
-		log.Fatal(err)
-	}
-	session.UserID = account.UserID
-	session.Name = account.Name
-	if err = live.SaveSession(path, session); err != nil {
-		log.Fatal(err)
-	}
-	if account.Name != "" {
-		fmt.Printf("Logged in as %s (%d).\n", account.Name, account.UserID)
-	} else {
-		fmt.Printf("Logged in as user %d.\n", account.UserID)
-	}
-	fmt.Printf("Initial page: %d threads, %d messages.\n", account.Threads, account.Messages)
-	fmt.Printf("Session saved to %s with mode 0600.\n", path)
-}
-
-func readCookieFile(path string) ([]byte, error) {
-	if path == "-" {
-		return io.ReadAll(os.Stdin)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read cookies %s: %w", path, err)
-	}
-	return data, nil
 }
 
 // newLiveLogger is the logger handed to messagix and whatsmeow. They warn
