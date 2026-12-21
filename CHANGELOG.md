@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Building from source needs Go 1.27 or later.
+- mautrix-meta v0.2612.0 brings upstream fixes for registering an encrypted device and for group messages that some accounts did not receive.
+
 ## 0.6.0 (2026-12-21)
 
 The first public release. Earlier versions were private, and their notes are kept here for reference.

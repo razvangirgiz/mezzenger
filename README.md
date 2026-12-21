@@ -31,7 +31,7 @@ Download the build for Apple Silicon or Linux x86-64 from [Releases](https://git
 
 The demo makes a separate archive with fictional conversations, checks the MCP connection, runs a search and prints a client configuration you can paste.
 
-To build from source you need Go 1.26 or later and a C compiler:
+To build from source you need Go 1.27 or later and a C compiler:
 
     git clone https://github.com/razvangirgiz/mezzenger
     cd mezzenger
