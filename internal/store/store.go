@@ -40,6 +40,10 @@ type Store struct {
 	vecMu     sync.Mutex
 	vecs      *vectorSet
 	indexedAt indexState
+	// pending is how many messages lacked a vector when the archive matched
+	// pendingAt.
+	pendingAt indexState
+	pending   int
 
 	// visualCache caches decoded int8 image vectors and perceptual hashes.
 	visualMu    sync.Mutex

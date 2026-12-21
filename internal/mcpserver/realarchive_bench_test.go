@@ -114,6 +114,7 @@ func TestRealArchiveLatency(t *testing.T) {
 	}
 	since := time.Now().AddDate(0, 0, -21).Format("2006-01-02")
 	cases := []bcase{
+		{"search", "search", map[string]any{"query": "transport"}},
 		{"search_messages", "search_messages", map[string]any{"query": "transport"}},
 		{"search_messages chat", "search_messages", map[string]any{"query": "multumesc", "chat_id": chat}},
 		{"semantic_search", "semantic_search", map[string]any{"query": "cand ajunge cainele"}},

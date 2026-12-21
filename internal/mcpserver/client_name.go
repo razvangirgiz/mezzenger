@@ -101,7 +101,7 @@ func coreTool(name string) bool {
 	case "search", "search_by_image", "read_messages", "get_message", "get_media",
 		"list_chats", "find_contacts", "get_contact", "get_group_info", "get_status",
 		"catch_up", "work_inbox", "unread_digest", "feed", "summarize_chat", "suggest_reply",
-		"mark_read", "save_reply_draft", "list_reply_drafts",
+		"mark_read", "save_reply_draft", "list_reply_drafts", "link_chat",
 		"react_to_message", "edit_message", "unsend_message", "send_message":
 		return true
 	}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -197,6 +198,33 @@ func (s *Store) HybridSearch(ctx context.Context, emb embed.Embedder, q HybridQu
 	}
 
 	var res HybridResult
+	plan := rewriteHybrid(query)
+	if local, _ := emb.(embed.Local); len(q.QueryVector) == 0 && local != nil && local.IsLocal() {
+		// Indexing of the backlog happens in the background worker, or here
+		// as a fast bounded catch-up for the local hash.
+		_, _, _ = s.IndexEmbeddingsBatch(ctx, emb, maxIndexBatch)
+	}
+
+	// The word search and the index counts do not need the query vector, so
+	// they run while the model computes it. An archive snapshot or an
+	// in-memory database has one connection, and stays sequential.
+	var lex lexResult
+	var lexErr error
+	var indexed, pending int
+	var side sync.WaitGroup
+	run := func(f func()) { f() }
+	if s.db.r != nil && s.db.snapshot == nil {
+		run = side.Go
+	}
+	run(func() { lex, lexErr = s.lexicalCandidates(ctx, query, plan, q, lexWant) })
+	if emb != nil {
+		run(func() {
+			if idx, pend, err := s.EmbeddingCounts(ctx, emb.Name()); err == nil {
+				indexed, pending = idx, pend
+			}
+		})
+	}
+
 	var queryVec []float32
 	if len(q.QueryVector) > 0 {
 		queryVec = embed.Normalize(q.QueryVector)
@@ -205,11 +233,6 @@ func (s *Store) HybridSearch(ctx context.Context, emb embed.Embedder, q HybridQu
 			res.Model = emb.Name()
 		}
 	} else if emb != nil {
-		// Embed the query (with LRU cache); indexing of backlog happens in the
-		// background worker or via a fast bounded catch-up if local hash.
-		if local, _ := emb.(embed.Local); local != nil && local.IsLocal() {
-			_, _, _ = s.IndexEmbeddingsBatch(ctx, emb, maxIndexBatch)
-		}
 		vec, err := s.EmbedQueryCached(ctx, emb, query)
 		if err == nil && len(vec) > 0 && embed.Dot(vec, vec) > 0 {
 			queryVec = vec
@@ -220,17 +243,12 @@ func (s *Store) HybridSearch(ctx context.Context, emb embed.Embedder, q HybridQu
 
 	if emb != nil {
 		res.Model = emb.Name()
-		if idx, pend, err := s.EmbeddingCounts(ctx, emb.Name()); err == nil {
-			res.Indexed = idx
-			res.Pending = pend
-		}
 	}
-
-	plan := rewriteHybrid(query)
-	lex, err := s.lexicalCandidates(ctx, query, plan, q, lexWant)
-	if err != nil {
-		return HybridResult{}, err
+	side.Wait()
+	if lexErr != nil {
+		return HybridResult{}, lexErr
 	}
+	res.Indexed, res.Pending = indexed, pending
 	res.LexicalCapped = lex.capped
 	res.ExcludedLexical = lex.excluded
 	res.ExcludedChatIDs = lex.excludedChatIDs
@@ -238,6 +256,7 @@ func (s *Store) HybridSearch(ctx context.Context, emb embed.Embedder, q HybridQu
 	var semHits, voiceHits []ScoredMessage
 	voiceSearch := plan.voiceRequest && emb != nil && !strings.HasPrefix(emb.Name(), "local-hash")
 	if len(queryVec) > 0 && emb != nil {
+		var err error
 		semHits, err = s.semanticCandidates(ctx, emb.Name(), queryVec, q, semWant, false)
 		if err != nil {
 			// Semantic failure degrades gracefully to lexical-only results.

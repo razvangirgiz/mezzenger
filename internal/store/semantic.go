@@ -8,8 +8,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/razvangirgiz/mezzenger/internal/embed"
 )
@@ -247,20 +250,30 @@ func (s *Store) IndexEmbeddingsBatch(ctx context.Context, emb embed.Embedder, ba
 // EmbeddingCounts reports how many vectors exist for model and how many
 // embeddable messages still lack one.
 func (s *Store) EmbeddingCounts(ctx context.Context, model string) (indexed, pending int, err error) {
-	if err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM message_embeddings WHERE model = ?`, model).Scan(&indexed); err != nil {
+	before, err := s.indexState(ctx, model)
+	if err != nil {
 		return 0, 0, err
 	}
-	before, err := s.indexState(ctx, model)
-	if err == nil {
-		s.vecMu.Lock()
-		known := s.indexedAt == before
-		s.vecMu.Unlock()
-		if known {
-			return indexed, 0, nil
-		}
+	indexed = int(before.vectors)
+	s.vecMu.Lock()
+	caughtUp, counted, pending := s.indexedAt == before, s.pendingAt == before, s.pending
+	s.vecMu.Unlock()
+	switch {
+	case caughtUp:
+		return indexed, 0, nil
+	case counted:
+		return indexed, pending, nil
 	}
-	pending, err = s.pendingEmbeddings(ctx, model)
-	return indexed, pending, err
+	// Counting probes every message, so do it once per archive state.
+	if pending, err = s.pendingEmbeddings(ctx, model); err != nil {
+		return indexed, 0, err
+	}
+	if after, err := s.indexState(ctx, model); err == nil && after == before {
+		s.vecMu.Lock()
+		s.pendingAt, s.pending = before, pending
+		s.vecMu.Unlock()
+	}
+	return indexed, pending, nil
 }
 
 func (s *Store) readVectorHits(ctx context.Context, q SemanticQuery, model string, cands []vecHit, hits []ScoredMessage, limit int) ([]ScoredMessage, error) {
@@ -343,16 +356,55 @@ func vecHitLess(a, b vecHit) bool {
 	return a.key.MessageID > b.key.MessageID
 }
 
-// rankVectorHits keeps only the best n hits unless n is zero. The heap
-// keeps the weakest retained hit at the root for each admission check.
+const (
+	// Below this many vector values one goroutine is as fast as several.
+	parallelRankValues = 1 << 20
+	maxRankWorkers     = 4
+)
+
+// rankVectorHits keeps only the best n hits unless n is zero, best first. It
+// also reports whether more than n qualified. A large archive is split between
+// a few goroutines: vecHitLess is a total order, so the split cannot change
+// the result.
 func rankVectorHits(vecs *vectorSet, allowed map[int64]vectorLocation, query []float32, floor float64, n int, below *vecHit) ([]vecHit, bool) {
+	workers := 1
+	if len(vecs.entries)*len(query) >= parallelRankValues {
+		workers = min(runtime.GOMAXPROCS(0), maxRankWorkers)
+	}
+	return rankVectorHitsWith(workers, vecs, allowed, query, floor, n, below)
+}
+
+func rankVectorHitsWith(workers int, vecs *vectorSet, allowed map[int64]vectorLocation, query []float32, floor float64, n int, below *vecHit) ([]vecHit, bool) {
+	total := len(vecs.entries)
+	parts := make([][]vecHit, workers)
+	mores := make([]bool, workers)
+	var wg sync.WaitGroup
+	for w := 1; w < workers; w++ {
+		wg.Go(func() {
+			parts[w], mores[w] = rankVectorPart(vecs.entries[total*w/workers:total*(w+1)/workers], allowed, query, floor, n, below)
+		})
+	}
+	parts[0], mores[0] = rankVectorPart(vecs.entries[:total/workers], allowed, query, floor, n, below)
+	wg.Wait()
+	hits := slices.Concat(parts...)
+	more := slices.Contains(mores, true)
+	sort.Slice(hits, func(i, j int) bool { return vecHitLess(hits[j], hits[i]) })
+	if n > 0 && len(hits) > n {
+		hits, more = hits[:n], true
+	}
+	return hits, more
+}
+
+// rankVectorPart returns the best n hits of entries in no particular order.
+// The heap keeps the weakest retained hit at the root for each admission check.
+func rankVectorPart(entries []vecEntry, allowed map[int64]vectorLocation, query []float32, floor float64, n int, below *vecHit) ([]vecHit, bool) {
 	var hits vecHitHeap
 	if n > 0 {
-		hits = make(vecHitHeap, 0, min(n, len(vecs.entries)))
+		hits = make(vecHitHeap, 0, min(n, len(entries)))
 	}
 	more := false
-	for i := range vecs.entries {
-		e := &vecs.entries[i]
+	for i := range entries {
+		e := &entries[i]
 		loc := e.vectorLocation
 		if allowed != nil {
 			var ok bool
@@ -382,7 +434,6 @@ func rankVectorHits(vecs *vectorSet, allowed map[int64]vectorLocation, query []f
 			}
 		}
 	}
-	sort.Slice(hits, func(i, j int) bool { return vecHitLess(hits[j], hits[i]) })
 	return hits, more
 }
 
@@ -401,37 +452,70 @@ func (h *vecHitHeap) Pop() any {
 }
 
 // vectorSet is the decoded, normalized vectors of one model, with the
-// location and time of each message. It is rebuilt when the
-// stored vectors change (count or newest rowid), which covers this process
-// and others writing the same archive.
+// location and time of each message. When the stored vectors change, in this
+// process or another one writing the same archive, it is extended with the new
+// ones or rebuilt.
 type vectorSet struct {
 	model   string
-	count   int64
-	maxRow  int64
+	mark    vectorMark
 	entries []vecEntry
 }
 
+// vectorMark fingerprints the stored vectors of one model. SQLite can give the
+// rowid of a deleted newest vector to the next one, so the count and the
+// newest rowid are not enough: tail also says which text that row holds.
+type vectorMark struct {
+	count  int64
+	maxRow int64
+	tail   string
+}
+
+const sqlVectorTail = `COALESCE((SELECT t.text_hash || ' ' || t.chat_id || ' ' || t.message_id
+	FROM message_embeddings t WHERE t.rowid = %s AND t.model = ?1), '')`
+
+var (
+	sqlVectorMark = `SELECT n, top, ` + fmt.Sprintf(sqlVectorTail, "top") + `
+		FROM (SELECT COUNT(*) AS n, COALESCE(MAX(rowid), 0) AS top FROM message_embeddings WHERE model = ?1)`
+	sqlVectorsSince = `SELECT COUNT(*), ` + fmt.Sprintf(sqlVectorTail, "?2") + `
+		FROM message_embeddings WHERE model = ?1 AND rowid > ?2 AND rowid <= ?3`
+)
+
 func (s *Store) vectorIndex(ctx context.Context, model string) (*vectorSet, error) {
-	var count, maxRow int64
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM message_embeddings WHERE model = ?`, model).Scan(&count, &maxRow); err != nil {
-		return nil, err
-	}
 	s.vecMu.Lock()
 	defer s.vecMu.Unlock()
-	if v := s.vecs; v != nil && v.model == model && v.count == count && v.maxRow == maxRow {
-		return v, nil
+	var mark vectorMark
+	if err := s.db.QueryRowContext(ctx, sqlVectorMark, model).Scan(&mark.count, &mark.maxRow, &mark.tail); err != nil {
+		return nil, err
 	}
+	var after int64
+	var entries []vecEntry
+	if old := s.vecs; old != nil && old.model == model {
+		if old.mark == mark {
+			return old, nil
+		}
+		grew, err := s.onlyAddedVectors(ctx, old, mark)
+		if err != nil {
+			return nil, err
+		}
+		if grew {
+			// Searches still using old see only its own length, and only the
+			// newest set is ever extended, so sharing the array is safe.
+			after, entries = old.mark.maxRow, old.entries
+		}
+	}
+	if entries == nil {
+		entries = make([]vecEntry, 0, mark.count)
+	}
+	// Rows above maxRow arrived after the mark. The next call adds them.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.rowid, m.chat_id, m.id, m.ts, e.text_hash, e.vector
 		FROM message_embeddings e
 		JOIN messages m ON m.chat_id = e.chat_id AND m.id = e.message_id
-		WHERE e.model = ?`, model)
+		WHERE e.model = ? AND e.rowid > ? AND e.rowid <= ?`, model, after, mark.maxRow)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	v := &vectorSet{model: model, count: count, maxRow: maxRow, entries: make([]vecEntry, 0, count)}
 	for rows.Next() {
 		var e vecEntry
 		var blob []byte
@@ -442,19 +526,31 @@ func (s *Store) vectorIndex(ctx context.Context, model string) (*vectorSet, erro
 		if len(e.vec) == 0 || embed.Dot(e.vec, e.vec) == 0 {
 			continue
 		}
-		v.entries = append(v.entries, e)
+		entries = append(entries, e)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	s.vecs = v
-	return v, nil
+	s.vecs = &vectorSet{model: model, mark: mark, entries: entries}
+	return s.vecs, nil
+}
+
+// onlyAddedVectors reports whether the stored vectors are the ones in old plus
+// newer rows, with nothing deleted or replaced.
+func (s *Store) onlyAddedVectors(ctx context.Context, old *vectorSet, now vectorMark) (bool, error) {
+	if now.count <= old.mark.count || now.maxRow <= old.mark.maxRow {
+		return false, nil
+	}
+	var added int64
+	var tail string
+	err := s.db.QueryRowContext(ctx, sqlVectorsSince, old.model, old.mark.maxRow, now.maxRow).Scan(&added, &tail)
+	return err == nil && tail == old.mark.tail && added == now.count-old.mark.count, err
 }
 
 func (s *Store) dropVectorCache() {
 	s.vecMu.Lock()
 	s.vecs = nil
-	s.indexedAt = indexState{}
+	s.indexedAt, s.pendingAt = indexState{}, indexState{}
 	s.vecMu.Unlock()
 }
 
@@ -770,9 +866,10 @@ func (s *Store) storeVectors(ctx context.Context, model string, rows []vectorRow
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	// A deleted vector's rowid can be reused, so count and newest rowid
-	// alone would not notice a re-embedded message.
-	s.dropVectorCache()
+	// The decoded vectors stay: vectorIndex adds the new rows to them.
+	s.vecMu.Lock()
+	s.indexedAt, s.pendingAt = indexState{}, indexState{}
+	s.vecMu.Unlock()
 	return nil
 }
 

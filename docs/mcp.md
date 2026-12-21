@@ -57,17 +57,18 @@ The `-db` argument is optional; the default is `mezzenger/mezzenger.db` under th
 
 ## Catalog and migration
 
-The full tool list remains the default. Start an agent-facing server with `-compact-tools` or `MEZZENGER_COMPACT_TOOLS=1` for a shorter `tools/list`. This setting applies to every client of that server process. It is independent of `-compact-output` and `MEZZENGER_ANSWER_FORMAT`.
+`tools/list` shows the core tools by default, about half the size of the full list. Start the server with `MEZZENGER_COMPACT_TOOLS=0` or `-compact-tools=false` to list every tool. This setting applies to every client of that server process. It is independent of `-compact-output` and `MEZZENGER_ANSWER_FORMAT`.
 
-| Listed in compact mode | Tools |
+| Listed by default | Tools |
 | --- | --- |
 | Search and read | `search`, `search_by_image`, `read_messages`, `get_message`, `get_media` |
 | Browse | `list_chats`, `find_contacts`, `get_contact`, `get_group_info`, `get_status` |
 | Inbox | `catch_up`, `work_inbox`, `unread_digest`, `feed`, `summarize_chat`, `mark_read` |
 | Drafts | `suggest_reply`, `save_reply_draft`, `list_reply_drafts` |
+| Live links | `link_chat` |
 | Only with sending enabled | `send_message`, `react_to_message`, `edit_message`, `unsend_message` |
 
-The server still accepts direct calls to every registered name, including aliases, dedicated text searches, tags, facts and proposals. Sending still requires its own opt-in. Keep the full catalog for clients that require discovery of those names. To restore it, remove the opt-in or pass `-compact-tools=false`, which overrides the environment. Reconnect and refresh client tool definitions after a change. Apply access controls separately at the gateway for both discovery and calls.
+The full list adds the tools that write contact tags, notes, facts, next steps and chat labels, their suggestions and proposals, and the older names `search_messages`, `semantic_search`, `find_contact`, `get_attachment` and `archive_overview`. The server accepts direct calls to every registered name either way, but most assistants only call tools they see in the list, so ask for the full list if you use those. Sending still requires its own opt-in. The flag overrides the environment. Reconnect and refresh client tool definitions after a change. Apply access controls separately at the gateway for both discovery and calls.
 
 ### Date filters
 
@@ -96,18 +97,18 @@ For example, the following `read_messages` window covers 25 hours, from 22:00 UT
 
 ## Workflow
 
-1. `archive_overview` when the archive may be empty or stale.
+1. `get_status` when the archive may be empty or stale.
 2. `work_inbox` to see who likely needs a reply and what next steps are open. Use `catch_up` for unread messages.
-3. `triage_inbox` to label recent or unread conversations and propose contact tags. Accept or reject the proposals. It does not send.
+3. `triage_inbox` (in the full list) to label recent or unread conversations and propose contact tags. Accept or reject the proposals. It does not send.
 4. `feed` when a routine polls for new messages. Keep the returned `next_cursor` and pass it back. The first call, with no cursor, is the latest window.
 5. `read_messages` with the returned `chat_id` for the conversation itself. Use `unread_only` to start at the last read point, or `since` for a specific window.
-6. `find_contacts` when only a name is known, then `read_messages` or `search_messages` with `chat_id`. `get_contact` for that person's profile: identity, tags, note, facts, open next steps and recent messages. `list_open_next_steps` for people who have an open next step. `list_group_members` when the question is who is in a group.
-7. `search_messages` to find something said long ago. It returns chat ids, so the agent can pull the surrounding messages.
+6. `find_contacts` when only a name is known, then `read_messages` or `search` with `chat_id`. `get_contact` for that person's profile: identity, tags, note, facts, open next steps and recent messages. `work_inbox` also shows open next steps. `get_group_info` when the question is who is in a group.
+7. `search` to find something said long ago. It returns chat ids and the messages around each match.
 8. `mark_read` once the user has caught up.
 9. `suggest_reply` to draft a reply from the conversation and the person's profile. It does not send. Show the draft before anything is sent.
 10. `save_reply_draft` to save the chosen text. Call `send_message` with the saved id and revision. The client asks the user to approve the recipient and text. If the client cannot show the dialog, use `mezzenger approve-draft` and call `send_message` again.
 
-When `find_contacts` returns a person without a `chat_id`, pass their `contact_id` to `search_messages` as `sender_id` to see what they wrote in groups.
+When `find_contacts` returns a person without a `chat_id`, pass their `contact_id` to `search` as `sender_id` to see what they wrote in groups.
 
 ## Tools
 
