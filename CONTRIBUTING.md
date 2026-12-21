@@ -22,7 +22,7 @@ You need Go 1.27 or later and a C compiler, because SQLite is built with cgo.
 
 Tests use invented data and local fakes. None of them connects to Facebook, and yours should not either.
 
-A pull request should do one thing, come with a test for the behavior it changes, and update `docs/` when a tool, a flag or a variable changes. CI runs the same commands on Linux and macOS.
+A pull request should do one thing, come with a test for the behavior it changes, and update `docs/` when a tool, a flag or a variable changes. CI runs the same commands on Linux, and `make test` on macOS. After the merge, both suites run on both systems.
 
 ## Where things are
 
