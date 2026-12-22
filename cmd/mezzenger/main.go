@@ -594,6 +594,9 @@ func startLive(ctx context.Context, st *store.Store, sessionPath string, logger 
 		lc.Disconnect()
 		return fail(err)
 	}
+	if e2ee.Registered {
+		tracker.NoteNewDevice()
+	}
 	// The syncer gets its own context, not one derived from the shutdown
 	// signal: an event being stored when the signal arrives must still be
 	// able to write, or it would be lost. closeLive ends it, after the

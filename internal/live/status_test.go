@@ -328,3 +328,80 @@ func deadPID(t *testing.T) int {
 	t.Fatal("no unused pid")
 	return 0
 }
+
+func TestStatusRecordsWhenMessagesCanBeMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), statusFileName)
+	// off moves the last sign of life into the past, as a stopped server does.
+	off := func(d time.Duration) *StatusTracker {
+		tracker := NewStatusTracker(path)
+		tracker.Set(StatusConnected, "")
+		tracker.Set(StatusDisconnected, "shutting down")
+		tracker.lastUp = tracker.lastUp.Add(-d)
+		tracker.beat()
+		return NewStatusTracker(path) // the next process
+	}
+	first := NewStatusTracker(path)
+	first.NoteNewDevice()
+	first.Set(StatusConnected, "")
+	if gaps := first.Snapshot().Gaps; len(gaps) != 0 {
+		t.Fatalf("the first login lost nothing: %+v", gaps)
+	}
+
+	tracker := off(20 * time.Minute)
+	tracker.Set(StatusConnecting, "")
+	tracker.Set(StatusConnected, "")
+	if gaps := tracker.Snapshot().Gaps; len(gaps) != 0 {
+		t.Fatalf("the same device got the waiting messages: %+v", gaps)
+	}
+
+	tracker = off(20 * time.Minute)
+	tracker.Set(StatusExpired, "cookies rejected")
+	tracker = NewStatusTracker(path)
+	tracker.NoteNewDevice()
+	tracker.beat()
+	tracker = NewStatusTracker(path) // stopped before the new device connected
+	tracker.Set(StatusConnected, "")
+	gaps := tracker.Snapshot().Gaps
+	if len(gaps) != 1 || !gaps[0].NewDevice || gaps[0].To.Sub(gaps[0].From).Round(time.Minute) != 20*time.Minute {
+		t.Fatalf("new device: %+v", gaps)
+	}
+
+	tracker = off(3 * time.Hour)
+	tracker.Set(StatusConnected, "")
+	// A computer that slept: still connected, but no heartbeat for hours.
+	tracker.lastUp = tracker.lastUp.Add(-2 * time.Hour)
+	tracker.beat()
+	snap, err := ReadStatus(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Gaps) != 3 || snap.Gaps[1].NewDevice || snap.Gaps[2].NewDevice || time.Since(snap.LastUp) > time.Minute {
+		t.Fatalf("gaps: %+v", snap)
+	}
+
+	for range maxGaps + 5 {
+		tracker.lastUp = tracker.lastUp.Add(-2 * time.Hour)
+		tracker.beat()
+	}
+	if n := len(tracker.Snapshot().Gaps); n != maxGaps {
+		t.Fatalf("kept %d gaps", n)
+	}
+}
+
+func TestStatusFromBeforeGapsWereRecorded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), statusFileName)
+	beat := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
+	for _, tc := range []struct {
+		state string
+		gaps  int
+	}{{StatusConnected, 1}, {StatusExpired, 0}} {
+		if err := writeStatus(path, statusFile{State: tc.state, Since: beat, Heartbeat: beat, PID: 99999999}); err != nil {
+			t.Fatal(err)
+		}
+		tracker := NewStatusTracker(path)
+		tracker.Set(StatusConnected, "")
+		if gaps := tracker.Snapshot().Gaps; len(gaps) != tc.gaps || tc.gaps == 1 && !gaps[0].From.Equal(beat) {
+			t.Fatalf("%s: %+v", tc.state, gaps)
+		}
+	}
+}

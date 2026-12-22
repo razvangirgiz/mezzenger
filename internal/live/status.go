@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -37,6 +38,25 @@ const (
 	StatusStaleAfter  = 45 * time.Second
 )
 
+const (
+	// gapMin is how long live must have been off before the pause is recorded.
+	// Encrypted messages wait on the server for this device, but plain group
+	// messages do not: only the newest ones come with the inbox page.
+	gapMin = time.Hour
+	// gapMinNewDevice is the same after a new encrypted device was registered.
+	// Messages sent to the old device never reach the new one.
+	gapMinNewDevice = time.Minute
+	maxGaps         = 20
+)
+
+// Gap is a time when live was off and messages can be missing.
+type Gap struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	// NewDevice means the encrypted messages from then were not received.
+	NewDevice bool `json:"new_device,omitempty"`
+}
+
 // Snapshot is the live session state a poller can read. Expired stays true
 // until a later Connected event. There is no network callback.
 type Snapshot struct {
@@ -45,6 +65,11 @@ type Snapshot struct {
 	Since     time.Time
 	Heartbeat time.Time
 	LastSync  time.Time
+	// LastUp is the last time the live socket was known to be connected.
+	LastUp time.Time
+	// Gaps are the recorded pauses, oldest first.
+	Gaps      []Gap
+	NewDevice bool
 	Path      string
 	PID       int
 	Expired   bool
@@ -56,6 +81,9 @@ type statusFile struct {
 	Since     time.Time  `json:"since"`
 	Heartbeat time.Time  `json:"heartbeat,omitempty"`
 	LastSync  *time.Time `json:"last_sync,omitempty"`
+	LastUp    *time.Time `json:"last_connected,omitempty"`
+	Gaps      []Gap      `json:"gaps,omitempty"`
+	NewDevice bool       `json:"new_device,omitempty"`
 	PID       int        `json:"pid,omitempty"`
 }
 
@@ -95,6 +123,13 @@ func readStatusAt(path string, now time.Time) (Snapshot, error) {
 	if file.LastSync != nil {
 		out.LastSync = *file.LastSync
 	}
+	if file.LastUp != nil {
+		out.LastUp = *file.LastUp
+	} else if file.State == StatusConnected {
+		out.LastUp = file.Heartbeat // written before last_connected existed
+	}
+	out.Gaps = file.Gaps
+	out.NewDevice = file.NewDevice
 	out.PID = file.PID
 	out.Expired = file.State == StatusExpired
 	if stale, detail := staleLiveState(file, now); stale {
@@ -143,6 +178,9 @@ type StatusTracker struct {
 	since     time.Time
 	heartbeat time.Time
 	lastSync  time.Time
+	lastUp    time.Time
+	gaps      []Gap
+	newDevice bool
 	pid       int
 	hbCancel  context.CancelFunc
 	hbDone    chan struct{}
@@ -169,6 +207,9 @@ func NewStatusTracker(path string) *StatusTracker {
 		t.since = snap.Since
 		t.heartbeat = snap.Heartbeat
 		t.lastSync = snap.LastSync
+		t.lastUp = snap.LastUp
+		t.gaps = snap.Gaps
+		t.newDevice = snap.NewDevice
 	}
 	return t
 }
@@ -186,6 +227,9 @@ func (t *StatusTracker) Snapshot() Snapshot {
 		Since:     t.since,
 		Heartbeat: t.heartbeat,
 		LastSync:  t.lastSync,
+		LastUp:    t.lastUp,
+		Gaps:      slices.Clone(t.gaps),
+		NewDevice: t.newDevice,
 		Path:      t.path,
 		PID:       t.pid,
 		Expired:   t.state == StatusExpired,
@@ -262,6 +306,9 @@ func (t *StatusTracker) beat() {
 		return
 	}
 	t.heartbeat = time.Now().UTC()
+	if t.state == StatusConnected {
+		t.markUp(t.heartbeat)
+	}
 	if err := writeStatus(t.path, t.file()); err != nil {
 		log.Printf("WARN live status file: %v", err)
 	}
@@ -273,11 +320,17 @@ func (t *StatusTracker) file() statusFile {
 		Detail:    t.detail,
 		Since:     t.since,
 		Heartbeat: t.heartbeat,
+		Gaps:      t.gaps,
+		NewDevice: t.newDevice,
 		PID:       t.pid,
 	}
 	if !t.lastSync.IsZero() {
 		lastSync := t.lastSync
 		file.LastSync = &lastSync
+	}
+	if !t.lastUp.IsZero() {
+		lastUp := t.lastUp
+		file.LastUp = &lastUp
 	}
 	return file
 }
@@ -300,6 +353,35 @@ func (t *StatusTracker) RecordSync() {
 			log.Printf("WARN live status file: %v", err)
 		}
 	}
+}
+
+// NoteNewDevice records that a new encrypted device was registered. Until it
+// connects, encrypted messages reach neither the old device nor this one.
+func (t *StatusTracker) NoteNewDevice() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.newDevice = true
+}
+
+// markUp records that the socket is up at now. The time since it was last
+// known to be up is kept as a gap if messages can be missing from it. That
+// includes a computer that slept while the socket still counted as connected.
+// The caller holds the lock.
+func (t *StatusTracker) markUp(now time.Time) {
+	// The monotonic clock stands still while the computer sleeps.
+	now = now.Round(0)
+	off := now.Sub(t.lastUp)
+	if !t.lastUp.IsZero() && (off >= gapMin || t.newDevice && off >= gapMinNewDevice) {
+		t.gaps = append(t.gaps, Gap{From: t.lastUp, To: now, NewDevice: t.newDevice})
+		if len(t.gaps) > maxGaps {
+			t.gaps = slices.Clone(t.gaps[len(t.gaps)-maxGaps:])
+		}
+	}
+	t.newDevice = false
+	t.lastUp = now
 }
 
 // Set records a new state. Expired sticks until state is connected. The
@@ -331,6 +413,9 @@ func (t *StatusTracker) set(state, detail string) (string, func(prev, state, det
 	entered := state == StatusExpired && t.state != StatusExpired
 	replaced := detail == replacedByAnother && t.detail != detail
 	now := time.Now().UTC()
+	if state == StatusConnected || t.state == StatusConnected {
+		t.markUp(now)
+	}
 	t.state = state
 	t.detail = detail
 	t.since = now
