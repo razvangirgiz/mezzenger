@@ -92,6 +92,15 @@ The transition into `expired` is also a `WARN` line on stderr: `WARN live sessio
 
 `archive_overview` returns `live_connected`, `live_expired`, `live_stale`, `live_detail`, `live_since`, `live_status_path`, `newest_age` and, on a follower, `live_owner_pid`. Poll that tool, or read the file. If live startup failed and the server is archive-only, the tool still reads the file. A running session on this process wins over a stale file. A status file whose pid is not running, or whose process is not holding `live.lock`, is not reported as connected. The text says `live: stale`. Expired stays expired, and `live_stale` is also true when that process is gone. `newest_age` is how old the newest stored message is. `last_live_sync`, when present, is the time Mezzenger last recorded data received from a live stream. `work_inbox`, `catch_up` and `feed` report that time with the live state.
 
+### Times with missing messages
+
+The status file also keeps `last_connected` and the last 20 times when live was off and messages can be missing (`gaps`):
+
+- **A new login registers a new encrypted device.** Encrypted messages sent between the old connection and the new one were addressed to the old device, so they are not in the archive. They are still in Messenger. This is recorded from one minute on.
+- **The server was stopped, or the computer slept, for an hour or more.** Encrypted messages wait for the device and arrive on the next connection. Older messages of plain groups can be missing, because the inbox page only brings the newest ones.
+
+`get_status` lists the latest of these times. `catch_up`, `work_inbox` and `feed` name the encrypted ones for a week, and say so while live is off, so an agent does not take a missing message for silence. Times before this was recorded are not listed.
+
 ## Limits
 
 - Chats that are not end-to-end encrypted on Messenger are read-only. A received file over 25 MB is skipped. An album keeps the first 20 images. Edit history is not kept; only the latest text is stored.

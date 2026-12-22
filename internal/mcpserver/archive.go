@@ -71,8 +71,10 @@ type overviewOutput struct {
 	LiveSince      string `json:"live_since,omitempty"`
 	LiveSinceMS    int64  `json:"live_since_ms,omitempty"`
 	LastLiveSync   string `json:"last_live_sync,omitempty"`
-	LiveStatusPath string `json:"live_status_path,omitempty"`
-	LiveOwnerPID   int    `json:"live_owner_pid,omitempty"`
+	// LiveGaps are times when live was off and messages can be missing.
+	LiveGaps       []liveGap `json:"live_gaps,omitempty"`
+	LiveStatusPath string    `json:"live_status_path,omitempty"`
+	LiveOwnerPID   int       `json:"live_owner_pid,omitempty"`
 	// Webhook is "off", or where new live messages are posted.
 	Webhook          string `json:"webhook,omitempty"`
 	WebhookWaiting   int    `json:"webhook_waiting,omitempty"`
@@ -144,6 +146,7 @@ func (s *server) archiveOverview(ctx context.Context, _ *mcp.CallToolRequest, _ 
 		LiveSince:      sinceText,
 		LiveSinceMS:    sinceMS,
 		LastLiveSync:   s.when(liveView.lastSync.UnixMilli()),
+		LiveGaps:       s.gapViews(liveView.gaps, time.Now()),
 		LiveStatusPath: liveView.path,
 		LiveOwnerPID:   liveView.ownerPID,
 		Webhook:        s.opts.Webhook,
@@ -219,6 +222,8 @@ type liveView struct {
 	stale     bool
 	since     time.Time
 	lastSync  time.Time
+	lastUp    time.Time
+	gaps      []live.Gap
 	label     string
 	detail    string
 	path      string
@@ -226,6 +231,16 @@ type liveView struct {
 }
 
 func (s *server) liveOverview() liveView {
+	view := s.liveNow()
+	if view.path != "" {
+		if snap, err := live.ReadStatus(view.path); err == nil {
+			view.lastUp, view.gaps = snap.LastUp, snap.Gaps
+		}
+	}
+	return view
+}
+
+func (s *server) liveNow() liveView {
 	path := s.opts.LiveStatusPath
 	if path == "" && s.opts.DBPath != "" {
 		path = live.StatusPath(s.opts.DBPath)
@@ -474,6 +489,13 @@ func renderOverview(out overviewOutput, liveLabel string) string {
 	}
 	if out.LastLiveSync != "" {
 		fmt.Fprintf(&b, "\nlast live data recorded: %s", out.LastLiveSync)
+	}
+	for _, gap := range out.LiveGaps {
+		if gap.EncryptedMissing {
+			fmt.Fprintf(&b, "\nmissing: encrypted messages from %s to %s, before a new login", gap.From, gap.To)
+		} else {
+			fmt.Fprintf(&b, "\nlive was off: %s to %s; older plain group messages from then may be missing", gap.From, gap.To)
+		}
 	}
 	if out.LiveOwnerPID > 0 {
 		if out.LiveStale {

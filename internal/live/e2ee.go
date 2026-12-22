@@ -33,6 +33,8 @@ import (
 type E2EE struct {
 	Client *whatsmeow.Client
 	Device *waStore.Device
+	// Registered is true when OpenE2EE added this device to the account.
+	Registered bool
 
 	store     *sqlstore.Container
 	logger    zerolog.Logger
@@ -83,7 +85,8 @@ func OpenE2EE(ctx context.Context, lc *Client, s *Session, sessionPath, dataPath
 			return nil, fmt.Errorf("load e2ee device: %w", err)
 		}
 	}
-	if device == nil {
+	registered := device == nil
+	if registered {
 		logger.Info().Int64("user_id", s.UserID).Msg("registering a new e2ee device")
 		device = container.NewDevice()
 		lc.SetDevice(device)
@@ -114,7 +117,7 @@ func OpenE2EE(ctx context.Context, lc *Client, s *Session, sessionPath, dataPath
 	}
 	// whatsmeow logs failed media downloads with the signed media URL.
 	client.Log = redactURLLogger{client.Log}
-	return &E2EE{Client: client, Device: device, store: container, logger: logger}, nil
+	return &E2EE{Client: client, Device: device, Registered: registered, store: container, logger: logger}, nil
 }
 
 // openDeviceDB opens the whatsmeow device store. The file holds identity keys,

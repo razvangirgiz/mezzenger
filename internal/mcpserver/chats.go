@@ -292,6 +292,9 @@ func renderCatchUp(out catchUpOutput) string {
 	if out.Source.LastSync != "" {
 		fmt.Fprintf(&b, " Last live data recorded: %s.", out.Source.LastSync)
 	}
+	for _, note := range out.Source.Missing {
+		b.WriteString(" " + note)
+	}
 	return b.String()
 }
 

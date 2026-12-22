@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `get_status` lists the times when live was off and messages can be missing. `catch_up`, `work_inbox` and `feed` say when encrypted messages were lost to a new login, and when live has been off, so an agent does not report silence instead.
+
 ## 0.7.0 (2026-12-22)
 
 - `tools/list` shows the 20 core tools by default (24 with sending enabled), about half the size of the full list. This hides the tools for tags, notes, facts and chat labels, and the older tool names. Set `MEZZENGER_COMPACT_TOOLS=0` if you use them. Direct calls work as before.
