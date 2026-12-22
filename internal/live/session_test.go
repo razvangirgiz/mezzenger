@@ -151,3 +151,45 @@ func TestLoginWithoutCookies(t *testing.T) {
 		t.Fatal("Login accepted empty cookies")
 	}
 }
+
+func TestSessionWatchSeesOnlyANewLogin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "session.json")
+	cookies := map[string]string{"xs": "a", "c_user": "1000", "datr": "d"}
+	first := &Session{Platform: "facebook", Cookies: cookies, UserID: 1000, SavedAt: time.Now()}
+	if err := SaveSession(path, first); err != nil {
+		t.Fatal(err)
+	}
+	w := WatchSession(path)
+	w.every = 5 * time.Millisecond
+	w.Mark()
+
+	renewed := func(d time.Duration) bool {
+		ctx, cancel := context.WithTimeout(context.Background(), d)
+		defer cancel()
+		return w.Renewed(ctx)
+	}
+	first.WADeviceID = 7 // what registering the encrypted device writes
+	if err := SaveSession(path, first); err != nil {
+		t.Fatal(err)
+	}
+	if renewed(60 * time.Millisecond) {
+		t.Fatal("storing the device id was taken for a new login")
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if renewed(60 * time.Millisecond) {
+		t.Fatal("a broken file was taken for a new login")
+	}
+	second := &Session{Platform: "facebook", Cookies: cookies, UserID: 1000, SavedAt: first.SavedAt.Add(time.Second)}
+	if err := SaveSession(path, second); err != nil {
+		t.Fatal(err)
+	}
+	if !renewed(2 * time.Second) {
+		t.Fatal("the new login was not seen")
+	}
+	w.Mark()
+	if renewed(60 * time.Millisecond) {
+		t.Fatal("the marked login was reported again")
+	}
+}

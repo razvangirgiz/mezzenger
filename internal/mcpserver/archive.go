@@ -313,7 +313,7 @@ func liveDownText(view liveView, owns bool, self int) string {
 	}
 	switch {
 	case view.expired:
-		return "live session expired" + detail + "; run `mezzenger login` and restart the server"
+		return "live session expired" + detail + "; run `mezzenger login`"
 	case view.label == "unreadable":
 		return "live status is unknown" + detail + "; restart the server if this persists"
 	case view.stale:

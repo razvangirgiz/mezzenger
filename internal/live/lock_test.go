@@ -34,8 +34,8 @@ func TestTwoServersOneLiveLock(t *testing.T) {
 			return func() { flag.Store(false) }, nil
 		}
 	}
-	go MaintainLive(ctxA, dir, 15*time.Millisecond, start("a", &liveA))
-	go MaintainLive(ctxB, dir, 15*time.Millisecond, start("b", &liveB))
+	go MaintainLive(ctxA, dir, 15*time.Millisecond, start("a", &liveA), nil)
+	go MaintainLive(ctxB, dir, 15*time.Millisecond, start("b", &liveB), nil)
 
 	var first string
 	select {
@@ -98,7 +98,7 @@ func TestMaintainLiveRetriesWhileHoldingLock(t *testing.T) {
 		}
 		close(aUp)
 		return func() {}, nil
-	})
+	}, nil)
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
@@ -107,7 +107,7 @@ func TestMaintainLiveRetriesWhileHoldingLock(t *testing.T) {
 	go MaintainLive(ctxB, dir, 15*time.Millisecond, func(context.Context) (func(), error) {
 		close(bUp)
 		return func() {}, nil
-	})
+	}, nil)
 	select {
 	case <-aUp:
 	case <-time.After(2 * time.Second):
@@ -140,7 +140,7 @@ func TestMaintainLiveDoesNotRetryRejectedSession(t *testing.T) {
 		n.Add(1)
 		once.Do(func() { close(entered) })
 		return nil, fmt.Errorf("rejected: %w", httpclient.ErrTokenInvalidated)
-	})
+	}, nil)
 	select {
 	case <-entered:
 	case <-time.After(2 * time.Second):
@@ -157,6 +157,55 @@ func TestMaintainLiveDoesNotRetryRejectedSession(t *testing.T) {
 	waitLockFree(t, dir)
 }
 
+// A rejected session waits for a new login, and a live one is replaced by it.
+func TestMaintainLiveStartsAgainAfterANewLogin(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	login := make(chan struct{})
+	started := make(chan int32, 4)
+	var n, released atomic.Int32
+	go MaintainLive(ctx, dir, 15*time.Millisecond, func(context.Context) (func(), error) {
+		i := n.Add(1)
+		started <- i
+		if i == 1 {
+			return nil, fmt.Errorf("rejected: %w", httpclient.ErrTokenInvalidated)
+		}
+		return func() { released.Add(1) }, nil
+	}, func(ctx context.Context) bool {
+		select {
+		case <-login:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	})
+	for want := int32(1); want <= 3; want++ {
+		select {
+		case got := <-started:
+			if got != want {
+				t.Fatalf("start %d, want %d", got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("start %d did not happen", want)
+		}
+		if _, err := TryLock(dir); !errors.Is(err, ErrLiveLocked) {
+			t.Fatalf("the lock was given up between logins: %v", err)
+		}
+		if want < 3 {
+			login <- struct{}{}
+		}
+	}
+	if got := released.Load(); got != 1 {
+		t.Fatalf("released %d clients before the third start, want 1", got)
+	}
+	cancel()
+	waitLockFree(t, dir)
+	if got := released.Load(); got != 2 {
+		t.Fatalf("released %d clients, want 2", got)
+	}
+}
+
 func TestMaintainLiveCancelDuringRetryReleasesLock(t *testing.T) {
 	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -165,7 +214,7 @@ func TestMaintainLiveCancelDuringRetryReleasesLock(t *testing.T) {
 	go MaintainLive(ctx, dir, time.Second, func(context.Context) (func(), error) {
 		once.Do(func() { close(entered) })
 		return nil, errors.New("temporary open failure")
-	})
+	}, nil)
 	select {
 	case <-entered:
 	case <-time.After(2 * time.Second):

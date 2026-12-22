@@ -6,17 +6,39 @@ Mezzenger can use the Messenger web session from your browser to talk to the liv
 
 - Unofficial access can break Meta's terms and can lead to a security checkpoint, a forced logout or a restricted account.
 - The cookies grant full access to the account. The session file is as sensitive as a password. It is stored with mode `0600`, but it is not encrypted.
-- The session can expire at any time. Export fresh cookies and run `login` again.
+- The session can expire at any time. Run `login` again.
 - Encryption support depends on the client library. Facebook can change its service at any time and break it.
 
 Use it on an account you are willing to expose to that risk. If that is not acceptable, keep the archive-only mode.
 
-## Get the cookies
+## Log in
 
-1. Open a private browser window, go to <https://www.facebook.com> and log in. A separate window keeps this session apart from your everyday one.
+```sh
+./mezzenger login
+```
+
+This opens Chrome, Chromium, Edge or Brave in a separate window. Log in to Facebook there, with a code if it asks for one, and leave the window open. After about ten seconds Mezzenger checks the login, saves it and closes the window:
+
+```
+Logged in as Your Name (100000000000000).
+Initial page: 113 threads, 42 messages.
+Session saved to /Users/you/Library/Application Support/mezzenger/session.json with mode 0600.
+```
+
+- The window has its own temporary profile, which is deleted when it closes. Your everyday browser and its logins are not read or changed.
+- Mezzenger reads only the cookies `xs`, `c_user` and `datr` of that window, over a private pipe. It never sees your password.
+- The window waits 15 minutes. If the archive is already connected to one account, a login to another one is refused.
+- A server that was already using a session connects with the new one within a few seconds. After the first login, restart your MCP client.
+
+To revoke access, end the session from Facebook's security and login settings and delete `session.json`.
+
+### Without a browser window
+
+On a computer without a screen or without one of those browsers, copy the cookies yourself:
+
+1. Open a private browser window on any computer, go to <https://www.facebook.com> and log in.
 2. Open developer tools, then Application (Storage in Firefox), then Cookies for `https://www.facebook.com`.
-3. Copy the values of `xs`, `c_user` and `datr`. `sb`, `fr` and `wd` are optional.
-4. Put them in a JSON file, for example `~/Library/Application Support/mezzenger/cookies.json`:
+3. Put the values of `xs`, `c_user` and `datr` in a JSON file, then `chmod 600` it:
 
    ```json
    {
@@ -26,30 +48,17 @@ Use it on an account you are willing to expose to that risk. If that is not acce
    }
    ```
 
-   Then `chmod 600` the file, and close the private window without logging out: logging out ends the session. A cookie header (`xs=...; c_user=...; datr=...`), a Netscape `cookies.txt` export, or a cURL command copied from developer tools are also accepted.
+   A cookie header (`xs=...; c_user=...; datr=...`), a Netscape `cookies.txt` export, or a cURL command copied from developer tools are also accepted.
 
-5. Validate and store the session:
-
-   ```sh
-   ./mezzenger login -cookies ~/Library/Application\ Support/mezzenger/cookies.json
-   ```
-
-   Successful output looks like:
-
-   ```
-   Logged in as Your Name (100000000000000).
-   Initial page: 113 threads, 42 messages.
-   Session saved to /Users/you/Library/Application Support/mezzenger/session.json with mode 0600.
-   ```
-
-6. Delete the cookies file once `session.json` exists. To revoke access, end the session from Facebook's security and login settings and delete `session.json`.
+4. Close the private window without logging out: logging out ends the session.
+5. Run `./mezzenger login -cookies cookies.json`, then delete the file.
 
 The cookies must come from the site that matches the platform. `facebook` is the default. Cookies from messenger.com need `-platform messenger`.
 
 ## What works now
 
-- `login` validates the cookies and saves `session.json` with mode `0600`.
-- `serve` starts the live client when `session.json` exists. The MCP handshake does not wait for it. On the first run it registers an encrypted device in `e2ee.db` (also `0600`), connects the encrypted socket, and appends new text messages from one-to-one chats and groups. Until that socket is up, `archive_overview` says `live: connecting`. When live cannot be used, `send_message` and `mark_read` say why and what to do, quoting the failure recorded in `live-status.json`: an expired session asks for `mezzenger login` (it is not retried), a session held by another `serve` process names its pid (send from that server), an unreadable status file says so, and a connect or a retried start says to try again in a few seconds.
+- `login` validates the login and saves `session.json` with mode `0600`.
+- `serve` starts the live client when `session.json` exists. The MCP handshake does not wait for it. On the first run it registers an encrypted device in `e2ee.db` (also `0600`), connects the encrypted socket, and appends new text messages from one-to-one chats and groups. Until that socket is up, `archive_overview` says `live: connecting`. When live cannot be used, `send_message` and `mark_read` say why and what to do, quoting the failure recorded in `live-status.json`: an expired session asks for `mezzenger login` (it is not retried until you log in again), a session held by another `serve` process names its pid (send from that server), an unreadable status file says so, and a connect or a retried start says to try again in a few seconds.
 - On connect it fetches the joined groups, creates live group chats for them, and stores their participants. It never claims an archive group because the name or participant display names match. The inbox page supplies group titles and participant rows, including admin flags, and replaces a placeholder title such as `Group: Sam Rivers` when Messenger has a real name. A join, leave, promotion, demotion, or a newly joined group updates that roster. `list_group_members` reads it. A group info change also triggers a resync.
 - Names: `Unknown`, `username`, `-`, a blank, and (for people and one-to-one chats) a bare number are placeholders. A placeholder never replaces a real name, and renames are checked inside the write, so a real name stored meanwhile wins. A generated group name (`Group: ` plus up to three people) never lists our own account, matched by id (by name only for a participant without one, so someone who shares our name is still listed). It is rebuilt only while every name after `Group: ` belongs to someone stored in that chat; a real title such as `Group trip Bali` or `Group: Weekend` is kept. `repair-names` counts a group as renamed only when its row changed. A person whose profile lookup returns no name is asked again after an hour, doubling up to a day; a failed lookup waits 2 minutes, doubling up to an hour. `mezzenger repair-names` loads the inbox page once over HTTPS (no socket, nothing sent or marked read), stores the names it lists, and rebuilds generated group names.
 - Incoming one-to-one messages use an existing thread-key link (for example one the owner confirmed with `link_chat`). Otherwise a new `fb:live:<user id>` chat is created; the sender's display name never claims an archive chat. Group messages use the group JID or thread key.
@@ -88,7 +97,7 @@ Several `serve` processes can share one data directory. Startup takes an exclusi
 
 The file becomes `expired` on a permanent disconnect. That includes a logout, a dead crypto auth token, an outdated client and a temporary ban. The socket does not reconnect after that. Facebook rejecting the saved cookies before the socket starts writes the same state. A stream replaced by another client stays `disconnected` with detail `replaced by another instance`, and the holder tries a few reconnects instead of sticking on `expired`. A plain disconnect does not clear `expired`, and it does not set it. The next successful connection does.
 
-The transition into `expired` is also a `WARN` line on stderr: `WARN live session expired: ...`. It is logged once per transition, through the standard logger, so it shows up even when the live logger is quiet. Nothing leaves the machine unless the [webhook](webhooks.md) is set to post `live` events.
+The transition into `expired` is also a `WARN` line on stderr: `WARN live session expired: ...`. It is logged once per transition, through the standard logger, so it shows up even when the live logger is quiet. The same transition shows one desktop notification, through `osascript` on macOS or `notify-send` on Linux; `MEZZENGER_NOTIFY=0` turns it off. Nothing leaves the machine unless the [webhook](webhooks.md) is set to post `live` events.
 
 `archive_overview` returns `live_connected`, `live_expired`, `live_stale`, `live_detail`, `live_since`, `live_status_path`, `newest_age` and, on a follower, `live_owner_pid`. Poll that tool, or read the file. If live startup failed and the server is archive-only, the tool still reads the file. A running session on this process wins over a stale file. A status file whose pid is not running, or whose process is not holding `live.lock`, is not reported as connected. The text says `live: stale`. Expired stays expired, and `live_stale` is also true when that process is gone. `newest_age` is how old the newest stored message is. `last_live_sync`, when present, is the time Mezzenger last recorded data received from a live stream. `work_inbox`, `catch_up` and `feed` report that time with the live state.
 
@@ -112,11 +121,11 @@ The status file also keeps `last_connected` and the last 20 times when live was 
 - Imported media has no file; only live media is downloaded.
 - A one-to-one archive chat can be sent to only after the owner links it to a live thread. Live activity first creates a separate `fb:live:<user id>` chat. Groups are separate until linked in the same explicit way.
 - The E2EE device is a linked Messenger client. Revoke it from Facebook security settings if you stop using live.
-- The session can expire or hit a checkpoint. Re-export the cookies and run `login` again.
+- The session can expire or hit a checkpoint. Run `login` again.
 
 ## Test it
 
-1. `mezzenger login -cookies <file>`
+1. `mezzenger login`
 2. `mezzenger serve` (it starts live when `session.json` exists; pass `-session` to keep the file elsewhere). Add `-allow-send`, or set `MEZZENGER_ALLOW_SEND=1`, before asking it to reply.
 3. From another device, send a message to the account. Run `catch_up`; the conversation should appear.
 4. Run `list_chats` with `filter=groups`. The joined groups should be there after the connect sync, even before a message arrives.

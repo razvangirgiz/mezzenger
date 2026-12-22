@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `mezzenger login` opens a separate browser window where you log in to Facebook. Copying cookies by hand is no longer needed; `-cookies` still works.
+- A running server connects with a new login by itself. Restarting the MCP client is only needed after the first login.
+- A desktop notification appears once when the live session expires. `MEZZENGER_NOTIFY=0` turns it off.
+- `login` refuses an account other than the one the archive is already connected to.
 - `get_status` lists the times when live was off and messages can be missing. `catch_up`, `work_inbox` and `feed` say when encrypted messages were lost to a new login, and when live has been off, so an agent does not report silence instead.
 
 ## 0.7.0 (2026-12-22)
