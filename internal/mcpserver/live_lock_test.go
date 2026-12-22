@@ -49,8 +49,8 @@ func TestTwoServersOneLiveThenFailover(t *testing.T) {
 			return func() { slot.Set(nil) }, nil
 		}
 	}
-	go live.MaintainLive(ctxA, dir, 15*time.Millisecond, hold(slotA))
-	go live.MaintainLive(ctxB, dir, 15*time.Millisecond, hold(slotB))
+	go live.MaintainLive(ctxA, dir, 15*time.Millisecond, hold(slotA), nil)
+	go live.MaintainLive(ctxB, dir, 15*time.Millisecond, hold(slotB), nil)
 
 	owner := waitLiveOwner(t, slots)
 	follower := 1 - owner

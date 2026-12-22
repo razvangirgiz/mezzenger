@@ -105,14 +105,22 @@ func (l *FileLock) Release() error {
 // over after the holder exits. start's release runs before the lock is given
 // up. A transient start error keeps the lock and retries, so another process
 // does not open a second Messenger client against the same failure. A session
-// Facebook has rejected is not retried. The lock is still released when ctx
-// ends, and the kernel drops it if this process crashes.
-func MaintainLive(ctx context.Context, dir string, retry time.Duration, start func(context.Context) (func(), error)) {
+// Facebook has rejected is not retried until renewed returns true, which means
+// the owner logged in again; a live client is then replaced too. renewed
+// blocks, and returns false when ctx ends. Nil never renews. The lock is still
+// released when ctx ends, and the kernel drops it if this process crashes.
+func MaintainLive(ctx context.Context, dir string, retry time.Duration, start func(context.Context) (func(), error), renewed func(context.Context) bool) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if retry <= 0 {
 		retry = LiveLockRetry
+	}
+	if renewed == nil {
+		renewed = func(ctx context.Context) bool {
+			<-ctx.Done()
+			return false
+		}
 	}
 	waiting := false
 	for {
@@ -137,43 +145,48 @@ func MaintainLive(ctx context.Context, dir string, retry time.Duration, start fu
 		if waiting {
 			log.Printf("live: took over %s", LockPath(dir))
 		}
-		var release func()
-		for {
-			if ctx.Err() != nil {
-				_ = lock.Release()
-				return
-			}
-			var startErr error
-			if start != nil {
-				release, startErr = start(ctx)
-			}
-			if startErr == nil {
-				break
-			}
-			if ctx.Err() != nil || permanentLiveStart(startErr) {
-				if permanentLiveStart(startErr) && ctx.Err() == nil {
-					<-ctx.Done()
-				}
-				_ = lock.Release()
-				return
-			}
-			log.Printf("live: start failed, retrying in %s: %v", retry, startErr)
-			if !wait(ctx, retry) {
-				_ = lock.Release()
-				return
-			}
-		}
-		<-ctx.Done()
-		if release != nil {
-			release()
-		}
+		holdLive(ctx, retry, start, renewed)
 		_ = lock.Release()
 		return
 	}
 }
 
+// holdLive runs start, and again after each renewed login, until ctx ends.
+func holdLive(ctx context.Context, retry time.Duration, start func(context.Context) (func(), error), renewed func(context.Context) bool) {
+	for ctx.Err() == nil {
+		var release func()
+		var err error
+		if start != nil {
+			release, err = start(ctx)
+		}
+		switch {
+		case err == nil:
+			again := renewed(ctx)
+			if release != nil {
+				release()
+			}
+			if !again {
+				return
+			}
+			log.Print("live: new login found, connecting with it")
+		case ctx.Err() != nil:
+			return
+		case permanentLiveStart(err):
+			if !renewed(ctx) {
+				return
+			}
+			log.Print("live: new login found, connecting with it")
+		default:
+			log.Printf("live: start failed, retrying in %s: %v", retry, err)
+			if !wait(ctx, retry) {
+				return
+			}
+		}
+	}
+}
+
 // permanentLiveStart is a failure that will not succeed by dialing again.
-// The holder keeps the lock until shutdown so a second process does not log in too.
+// The holder keeps the lock so a second process does not log in too.
 func permanentLiveStart(err error) bool {
 	return SessionRejected(err)
 }

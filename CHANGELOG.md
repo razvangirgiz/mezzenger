@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `mezzenger login` opens a separate browser window where you log in to Facebook. Copying cookies by hand is no longer needed; `-cookies` still works.
+- A running server connects with a new login by itself. Restarting the MCP client is only needed after the first login.
+- A desktop notification appears once when the live session expires. `MEZZENGER_NOTIFY=0` turns it off.
+- `login` refuses an account other than the one the archive is already connected to.
+
 ## 0.7.0 (2026-12-22)
 
 - `tools/list` shows the 20 core tools by default (24 with sending enabled), about half the size of the full list. This hides the tools for tags, notes, facts and chat labels, and the older tool names. Set `MEZZENGER_COMPACT_TOOLS=0` if you use them. Direct calls work as before.

@@ -4,6 +4,7 @@
 package live
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,6 +104,47 @@ func SaveSession(path string, s *Session) error {
 		return fmt.Errorf("set session permissions: %w", err)
 	}
 	return nil
+}
+
+// sessionWatchInterval is how often a running server looks for a new login.
+const sessionWatchInterval = 3 * time.Second
+
+// SessionWatch notices that `mezzenger login` saved a new session while the
+// server runs. Only a login changes SavedAt: storing the encrypted device id
+// in the same file does not.
+type SessionWatch struct {
+	path  string
+	every time.Duration
+	used  time.Time
+}
+
+// WatchSession watches the session file at path.
+func WatchSession(path string) *SessionWatch {
+	return &SessionWatch{path: path, every: sessionWatchInterval}
+}
+
+// Mark remembers the session that is about to be used.
+func (w *SessionWatch) Mark() {
+	w.used = w.savedAt()
+}
+
+// Renewed blocks until a session other than the marked one is saved. It
+// returns false when ctx ends first. A missing or unreadable file is not new.
+func (w *SessionWatch) Renewed(ctx context.Context) bool {
+	for wait(ctx, w.every) {
+		if saved := w.savedAt(); !saved.IsZero() && !saved.Equal(w.used) {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *SessionWatch) savedAt() time.Time {
+	s, err := LoadSession(w.path)
+	if err != nil {
+		return time.Time{}
+	}
+	return s.SavedAt
 }
 
 // ValidateCookies checks the three cookies Facebook requires for a web session.

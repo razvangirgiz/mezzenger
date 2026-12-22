@@ -66,9 +66,9 @@ The archive is `mezzenger/mezzenger.db` in your user config directory: `~/Librar
 
 With a session, new messages arrive as they are sent, including those in end-to-end encrypted chats:
 
-    ./mezzenger login -cookies cookies.json
+    ./mezzenger login
 
-`serve` then connects on its own and reconnects when the connection drops. The session file gives full access to your Facebook account, so treat it like a password. [docs/live.md](docs/live.md) covers the cookies, the risks, the limits and how to remove the device.
+It opens a separate browser window where you log in to Facebook. `serve` then connects on its own and reconnects when the connection drops. The session file gives full access to your Facebook account, so treat it like a password. [docs/live.md](docs/live.md) covers the login, the risks, the limits and how to remove the device.
 
 **Sending is off** until you start the server with `-allow-send`. Every message, reply, file, reaction, edit or unsend is then a draft: you approve the exact recipient and content in your MCP client, or in a terminal with `mezzenger approve-draft`. Writes are limited to 10 an hour and recorded in a local journal. Chats that are not end-to-end encrypted on Messenger are read-only.
 
@@ -102,7 +102,7 @@ The archive holds other people's words as well as yours. Respect their privacy a
     mezzenger init -dir <export>      import and print an MCP client config
     mezzenger import -dir <export>    import only
     mezzenger serve                   serve MCP on stdin/stdout (also the default with no command)
-    mezzenger login -cookies <file>   save a live session
+    mezzenger login                   log in to Facebook and save a live session
     mezzenger link-chat               join a live conversation to its imported history
     mezzenger approve-draft           approve a saved draft in a terminal
     mezzenger doctor                  check integrity, schema and file permissions

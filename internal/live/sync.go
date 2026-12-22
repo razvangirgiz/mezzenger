@@ -878,7 +878,7 @@ func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) error
 		return fmt.Errorf("live Messenger is not configured")
 	}
 	if s.expired.Load() {
-		return fmt.Errorf("live Messenger session expired; run `mezzenger login` and restart the server")
+		return fmt.Errorf("live Messenger session expired; run `mezzenger login`")
 	}
 	if !s.sender.Ready() {
 		return fmt.Errorf("live Messenger is not connected")
@@ -978,7 +978,7 @@ func (s *Syncer) sendAddress(ctx context.Context, chatID, text string, approved 
 		return "", fmt.Errorf("live Messenger is not configured")
 	}
 	if s.expired.Load() {
-		return "", fmt.Errorf("live Messenger session expired; run `mezzenger login` and restart the server")
+		return "", fmt.Errorf("live Messenger session expired; run `mezzenger login`")
 	}
 	if !s.sender.Ready() {
 		return "", fmt.Errorf("live Messenger is not connected")
