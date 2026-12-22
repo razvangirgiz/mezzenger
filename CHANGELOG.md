@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-22)
 
 - `mezzenger login` opens a separate browser window where you log in to Facebook. Copying cookies by hand is no longer needed; `-cookies` still works.
 - A running server connects with a new login by itself. Restarting the MCP client is only needed after the first login.
