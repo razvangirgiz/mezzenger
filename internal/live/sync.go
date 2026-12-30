@@ -899,7 +899,7 @@ func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) (bool
 		return false, err
 	}
 	if until <= 0 {
-		until = time.Now().UnixMilli()
+		return false, nil
 	}
 	inbound, err := s.store.InboundMessages(ctx, chatID, until, 100)
 	if err != nil {

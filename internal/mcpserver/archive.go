@@ -573,13 +573,15 @@ type markReadInput struct {
 }
 
 type markReadOutput struct {
-	ChatID       string `json:"chat_id"`
-	Name         string `json:"name"`
-	UpTo         string `json:"up_to,omitempty"`
-	UpToMS       int64  `json:"up_to_ms,omitempty"`
-	Unread       int    `json:"unread"`
-	ReceiptSent  bool   `json:"receipt_sent"`
-	ReceiptError string `json:"receipt_error,omitempty"`
+	ChatID        string `json:"chat_id"`
+	Name          string `json:"name"`
+	UpTo          string `json:"up_to,omitempty"`
+	UpToMS        int64  `json:"up_to_ms,omitempty"`
+	Unread        int    `json:"unread"`
+	ReceiptSent   bool   `json:"receipt_sent"`
+	ReceiptUpTo   string `json:"receipt_up_to,omitempty"`
+	ReceiptUpToMS int64  `json:"receipt_up_to_ms,omitempty"`
+	ReceiptError  string `json:"receipt_error,omitempty"`
 }
 
 func (s *server) markRead(ctx context.Context, _ *mcp.CallToolRequest, in markReadInput) (*mcp.CallToolResult, markReadOutput, error) {
@@ -606,33 +608,37 @@ func (s *server) markRead(ctx context.Context, _ *mcp.CallToolRequest, in markRe
 		out := markReadOutput{ChatID: chat.ID, Name: chat.Name, Unread: chat.UnreadMessages}
 		return textResult(fmt.Sprintf("Nothing to mark in %s (%s): it has no messages.", displayName(chat.Name), chat.ID)), out, nil
 	}
-	upTo := ceiling
+	receiptUpTo := ceiling
 	if in.UpTo != "" {
-		if upTo, err = s.parseTime(in.UpTo); err != nil {
+		requested, err := s.parseTime(in.UpTo)
+		if err != nil {
 			return nil, markReadOutput{}, fmt.Errorf("up_to: %w", err)
 		}
 		// A future date must not hide messages that have not arrived yet.
-		if upTo > ceiling {
-			upTo = ceiling
-		}
+		receiptUpTo = min(requested, ceiling)
 	}
-	if chat.LastRead > upTo {
-		upTo = chat.LastRead
-	}
-	if err = s.store.MarkRead(ctx, chatID, upTo); err != nil {
+	// The store keeps the higher local marker. Never use it to extend the
+	// receipt: the user may have read further while offline.
+	if err = s.store.MarkRead(ctx, chatID, receiptUpTo); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, markReadOutput{}, fmt.Errorf("chat_id %q not found; use find_contacts or list_chats to get a valid one", chatID)
 		}
 		return nil, markReadOutput{}, fmt.Errorf("mark read: %w", err)
 	}
-	unread, err := s.store.UnreadCount(ctx, chatID)
+	chat, err = s.store.Chat(ctx, chatID)
 	if err != nil {
-		return nil, markReadOutput{}, fmt.Errorf("read unread count: %w", err)
+		return nil, markReadOutput{}, fmt.Errorf("read updated chat: %w", err)
 	}
-	out := markReadOutput{ChatID: chat.ID, Name: chat.Name, UpTo: s.when(upTo), UpToMS: upTo, Unread: unread}
+	out := markReadOutput{ChatID: chat.ID, Name: chat.Name, UpToMS: chat.LastRead, Unread: chat.UnreadMessages}
+	if chat.LastRead > 0 {
+		out.UpTo = time.UnixMilli(chat.LastRead).In(s.loc).Format(time.RFC3339Nano)
+	}
+	if receiptUpTo <= 0 {
+		return textResult("Nothing to mark at or before up_to. No read receipt sent."), out, nil
+	}
 	noIncoming := false
 	if s.live != nil && s.live.Ready() {
-		sent, readErr := s.live.MarkRead(ctx, chatID, upTo)
+		sent, readErr := s.live.MarkRead(ctx, chatID, receiptUpTo)
 		if readErr != nil {
 			out.ReceiptError = readErr.Error()
 		} else {
@@ -640,10 +646,16 @@ func (s *server) markRead(ctx context.Context, _ *mcp.CallToolRequest, in markRe
 			noIncoming = !sent
 		}
 	}
-	text := fmt.Sprintf("Marked %s (%s) read up to %s. Unread messages: %d.", displayName(chat.Name), chat.ID, out.UpTo, unread)
+	text := fmt.Sprintf("Marked %s (%s) read up to %s. Unread messages: %d.", displayName(chat.Name), chat.ID, out.UpTo, out.Unread)
 	switch {
 	case out.ReceiptSent:
-		text += " Read receipt sent."
+		out.ReceiptUpTo = time.UnixMilli(receiptUpTo).In(s.loc).Format(time.RFC3339Nano)
+		out.ReceiptUpToMS = receiptUpTo
+		if receiptUpTo < out.UpToMS {
+			text += " Read receipt sent only through " + out.ReceiptUpTo + "."
+		} else {
+			text += " Read receipt sent."
+		}
 	case noIncoming:
 		text += " Read receipt not sent: no incoming messages to acknowledge."
 	case out.ReceiptError != "":
