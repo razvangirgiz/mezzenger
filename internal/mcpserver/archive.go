@@ -34,10 +34,9 @@ func (s *server) addArchiveTools(srv *mcp.Server) {
 	}, s.archiveOverview)
 
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:  "mark_read",
-		Title: "Mark a conversation read",
-		Description: "Mark a conversation read up to a time, or up to its newest message. Changes only this local " +
-			"archive; nothing is sent to Facebook and no read receipt leaves the machine.",
+		Name:        "mark_read",
+		Title:       "Mark a conversation read",
+		Description: "Mark a conversation read up to a time, or up to its newest message. The local last-read marker only moves forward. If this server's live Messenger session is connected and the conversation is linked to live Messenger, also send a read receipt to Facebook for up to 100 of the latest incoming messages up to that point, even when sending messages is disabled. An imported conversation needs a confirmed live link. If there are no incoming messages to acknowledge, no receipt is sent. If the live session is not connected, only the local archive changes. A failed receipt does not undo the local mark.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),

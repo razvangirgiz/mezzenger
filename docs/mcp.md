@@ -608,7 +608,7 @@ When the archive is empty the text says so explicitly, which is the signal to st
 
 ### mark_read
 
-Move the local last-read marker forward. When a live session is connected, also send a read receipt to Facebook.
+Mark a conversation read up to a time, or up to its newest message. The local last-read marker only moves forward. If this server's live Messenger session is connected and the conversation is linked to live Messenger, also send a read receipt to Facebook for up to 100 of the latest incoming messages up to that point, even when sending messages is disabled. An imported conversation needs a confirmed live link. If there are no incoming messages to acknowledge, no receipt is sent. If the live session is not connected, only the local archive changes. A failed receipt does not undo the local mark.
 
 | Parameter | Meaning |
 | --- | --- |
