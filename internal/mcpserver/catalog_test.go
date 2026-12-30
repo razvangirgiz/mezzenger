@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,17 +19,30 @@ func TestCompactToolDiscovery(t *testing.T) {
 			srv := New(f.store, Options{CompactTools: compact, AllowSend: allowSend})
 			for _, name := range []string{"codex", "legacy-script"} {
 				cs := connectNamedClient(t, srv, name)
+				instructions := cs.InitializeResult().Instructions
+				if !strings.Contains(instructions, "read receipt") || strings.Contains(instructions, "Every write to Messenger") {
+					t.Errorf("inconsistent receipt instructions for %s, allowSend=%t", name, allowSend)
+				}
 				listed := map[string]bool{}
 				for tool, err := range cs.Tools(ctx, nil) {
 					if err != nil {
 						t.Fatal(err)
 					}
 					listed[tool.Name] = true
+					if tool.Name == "mark_read" {
+						a := tool.Annotations
+						if a == nil || a.OpenWorldHint == nil || !*a.OpenWorldHint || a.ReadOnlyHint || a.IdempotentHint {
+							t.Errorf("mark_read can send a receipt on every call: %+v", a)
+						}
+						if !strings.Contains(tool.Description, "read receipt") || !strings.Contains(tool.Description, "without -allow-send") {
+							t.Errorf("missing receipt warning: %s", tool.Description)
+						}
+					}
 					if (tool.OutputSchema == nil) != (name == "codex") {
 						t.Errorf("%s unexpected output schema for %s", name, tool.Name)
 					}
 				}
-				for _, tool := range []string{"search", "search_by_image", "read_messages", "get_media", "find_contacts", "get_status", "catch_up", "save_reply_draft", "link_chat"} {
+				for _, tool := range []string{"search", "search_by_image", "read_messages", "mark_read", "get_media", "find_contacts", "get_status", "catch_up", "save_reply_draft", "link_chat"} {
 					if !listed[tool] {
 						t.Errorf("missing primary tool %s", tool)
 					}

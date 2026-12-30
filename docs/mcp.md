@@ -4,10 +4,12 @@ Mezzenger runs a local MCP server over stdin/stdout. It reads a SQLite archive o
 
 ## What the agent can and cannot do
 
-- It can read every conversation, contact and message in the archive, read reactions and the latest edit, list the people in a group, mark a conversation read, store contact tags, notes and facts locally, draft a reply with `suggest_reply` (that draft is not sent), and, when sending is enabled and a live session is connected, send messages, quoted replies, photos and files, reactions, edits and unsends of its own messages, in one-to-one chats and groups. Every one of those writes is a draft that the user approves first.
+- It can read archived conversations, contacts, messages, reactions and group members. It can save tags, notes and facts locally and draft a reply with `suggest_reply`.
+- With a live connection, [`mark_read`](#mark_read) can send Facebook read receipts even when message sending is off. `read_messages` leaves the read marker alone.
 - It cannot delete a conversation, leave or manage a group, block anyone, or write to a chat that is not end-to-end encrypted on Messenger (those come from the inbox socket, which mezzenger only reads).
 - Without a live session it cannot fetch new messages; the archive is as fresh as the last import. With a session, `serve` appends new encrypted messages as they arrive, and it stores photos and files from the inbox socket on chats that are not encrypted.
-- Live sending is off unless the server was started with `-allow-send` or `MEZZENGER_ALLOW_SEND=1`. It only works for chats linked to live. A live chat whose id starts `fb:live:` is its own exact destination. An imported conversation can use a live thread only after the owner confirms that exact destination with `link_chat` or `mezzenger link-chat`; matching display names are never proof. Save the exact text as a draft before sending.
+- Sending messages, quoted replies, files, reactions, edits and unsends requires `-allow-send` or `MEZZENGER_ALLOW_SEND=1`. Each starts as a draft that the user approves by default.
+- Both draft sends and read receipts need a live destination. A chat whose id starts with `fb:live:` identifies its own destination. For an imported chat the owner must confirm the exact live thread with `link_chat` or `mezzenger link-chat`. Matching names are never proof.
 
 Without a live session, all message content stays on the machine and the server makes no network requests. With a session, the live client connects to Messenger; messages are decrypted locally and written to the same database.
 
@@ -104,7 +106,7 @@ For example, the following `read_messages` window covers 25 hours, from 22:00 UT
 5. `read_messages` with the returned `chat_id` for the conversation itself. Use `unread_only` to start at the last read point, or `since` for a specific window.
 6. `find_contacts` when only a name is known, then `read_messages` or `search` with `chat_id`. `get_contact` for that person's profile: identity, tags, note, facts, open next steps and recent messages. `work_inbox` also shows open next steps. `get_group_info` when the question is who is in a group.
 7. `search` to find something said long ago. It returns chat ids and the messages around each match.
-8. `mark_read` once the user has caught up.
+8. Use `mark_read` only when the user wants to mark the chat read. This can send read receipts.
 9. `suggest_reply` to draft a reply from the conversation and the person's profile. It does not send. Show the draft before anything is sent.
 10. `save_reply_draft` to save the chosen text. Call `send_message` with the saved id and revision. The client asks the user to approve the recipient and text. If the client cannot show the dialog, use `mezzenger approve-draft` and call `send_message` again.
 
@@ -608,14 +610,18 @@ When the archive is empty the text says so explicitly, which is the signal to st
 
 ### mark_read
 
-Mark a conversation read up to a time, or up to its newest message. The local last-read marker only moves forward. If this server's live Messenger session is connected and the conversation is linked to live Messenger, also send a read receipt to Facebook for up to 100 of the latest incoming messages up to that point, even when sending messages is disabled. An imported conversation needs a confirmed live link. If there are no incoming messages to acknowledge, no receipt is sent. If the live session is not connected, only the local archive changes. A failed receipt does not undo the local mark.
+Advance the local read marker. With a connected live session and a linked chat, this also sends read receipts to Facebook **even without `-allow-send`**. Imported chats need a confirmed link. Offline calls only update the archive.
 
 | Parameter | Meaning |
 | --- | --- |
 | `chat_id` | Required. |
-| `up_to` | Mark read up to this time. Default: the newest message. A future time is clamped to the newest message. |
+| `up_to` | Inclusive cutoff. Defaults to the newest message and cannot exceed it. Use RFC3339 or server-local time. A date alone means midnight at the start of that day. |
 
-The tool never moves the marker backwards. It reports the unread count and whether a read receipt was sent (`receipt_sent`); a failed receipt does not undo the local mark.
+The server checks the latest 100 incoming messages through the cutoff, excluding system events and unsent messages. Only encrypted Messenger message IDs qualify. Group receipts use one call per author. A missing group address or unidentified author stops the send. Retrying can resend receipts.
+
+- `up_to` and `up_to_ms` give the local read position. It never moves backwards, even if a receipt fails. `unread` counts remaining unread messages.
+- `receipt_sent` is true if at least one receipt went out. In that case `receipt_up_to` and `receipt_up_to_ms` give the cutoff used for this call. An earlier offline read through 11:00 cannot extend a receipt requested through 10:00.
+- `receipt_error` reports a failure. If a group send stops partway through, both `receipt_sent` and `receipt_error` are set.
 
 ### link_chat
 
@@ -654,7 +660,7 @@ Registered with sending. Each one saves a draft and returns the preview; nothing
 
 ### send_message
 
-Available when the server starts with `-allow-send` or `MEZZENGER_ALLOW_SEND=1`. It is the one call that writes to Messenger, for every kind of draft: a message, a quoted reply, files, a reaction, an edit or an unsend. Send `draft_id` and `revision`. A client with [form elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) shows the same preview as the draft for approval, including the exact numeric Facebook thread id or live group address when the conversation is linked. If the client does not have that interface, the user can approve the same revision in a terminal using the server's database:
+Available when the server starts with `-allow-send` or `MEZZENGER_ALLOW_SEND=1`. It sends a saved draft for a message, quoted reply, file, reaction, edit or unsend. Send `draft_id` and `revision`. A client with [form elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) shows the same preview as the draft for approval, including the exact numeric Facebook thread id or live group address when the conversation is linked. If the client does not have that interface, the user can approve the same revision in a terminal using the server's database:
 
     mezzenger approve-draft -db /path/to/mezzenger.db -id 7 -revision 1
 

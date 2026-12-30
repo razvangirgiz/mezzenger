@@ -34,14 +34,13 @@ func (s *server) addArchiveTools(srv *mcp.Server) {
 	}, s.archiveOverview)
 
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "mark_read",
-		Title:       "Mark a conversation read",
-		Description: "Mark a conversation read up to a time, or up to its newest message. The local last-read marker only moves forward. If this server's live Messenger session is connected and the conversation is linked to live Messenger, also send a read receipt to Facebook for up to 100 of the latest incoming messages up to that point, even when sending messages is disabled. An imported conversation needs a confirmed live link. If there are no incoming messages to acknowledge, no receipt is sent. If the live session is not connected, only the local archive changes. A failed receipt does not undo the local mark.",
+		Name:  "mark_read",
+		Title: "Mark a conversation read",
+		Description: "Mark read locally through up_to or the newest message. When live is connected, this server can send Facebook read receipts for up to 100 incoming messages in linked chats, even without -allow-send. " +
+			"Imported chats need a confirmed link. Retrying can resend receipts.",
 		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
-			IdempotentHint:  true,
-			OpenWorldHint:   boolPtr(false),
+			OpenWorldHint:   boolPtr(true),
 		},
 	}, s.markRead)
 }
@@ -569,7 +568,7 @@ func renderOverview(out overviewOutput, liveLabel string) string {
 
 type markReadInput struct {
 	ChatID string `json:"chat_id" jsonschema:"Conversation to mark read."`
-	UpTo   string `json:"up_to,omitempty" jsonschema:"Mark read up to this time, e.g. 2026-10-24 or 2026-10-24 18:30. Default: the newest message."`
+	UpTo   string `json:"up_to,omitempty" jsonschema:"Inclusive cutoff for read receipts. Use RFC3339 or local time, e.g. 2026-10-24 18:30. A date alone means local midnight."`
 }
 
 type markReadOutput struct {

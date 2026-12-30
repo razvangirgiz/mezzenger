@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `mark_read` now warns that it can send read receipts even without `-allow-send`. Receipts respect `up_to` even if you read further offline. Group receipts are sent per author, and the result distinguishes a skipped receipt from a failed or partially completed send.
+
 ## 0.8.0 (2026-12-22)
 
 - `mezzenger login` opens a separate browser window where you log in to Facebook. Copying cookies by hand is no longer needed; `-cookies` still works.

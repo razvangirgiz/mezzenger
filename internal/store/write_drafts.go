@@ -13,8 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-// Draft actions. Every write to Messenger starts as a draft of one of these
-// and is sent only after the user approves that exact revision.
+// Draft actions supported by send_message. Read receipts are separate.
 const (
 	ActionMessage  = "message"
 	ActionReaction = "reaction"
