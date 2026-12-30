@@ -636,34 +636,35 @@ func (s *server) markRead(ctx context.Context, _ *mcp.CallToolRequest, in markRe
 	if receiptUpTo <= 0 {
 		return textResult("Nothing to mark at or before up_to. No read receipt sent."), out, nil
 	}
-	noIncoming := false
-	if s.live != nil && s.live.Ready() {
-		sent, readErr := s.live.MarkRead(ctx, chatID, receiptUpTo)
-		if readErr != nil {
-			out.ReceiptError = readErr.Error()
-		} else {
-			out.ReceiptSent = sent
-			noIncoming = !sent
-		}
-	}
-	text := fmt.Sprintf("Marked %s (%s) read up to %s. Unread messages: %d.", displayName(chat.Name), chat.ID, out.UpTo, out.Unread)
+	text := fmt.Sprintf("Local read point for %s (%s): %s. Unread messages: %d.", displayName(chat.Name), chat.ID, out.UpTo, out.Unread)
 	switch {
-	case out.ReceiptSent:
-		out.ReceiptUpTo = time.UnixMilli(receiptUpTo).In(s.loc).Format(time.RFC3339Nano)
-		out.ReceiptUpToMS = receiptUpTo
-		if receiptUpTo < out.UpToMS {
-			text += " Read receipt sent only through " + out.ReceiptUpTo + "."
-		} else {
-			text += " Read receipt sent."
-		}
-	case noIncoming:
-		text += " Read receipt not sent: no incoming messages to acknowledge."
-	case out.ReceiptError != "":
-		text += " Local only; read receipt failed: " + out.ReceiptError
 	case s.live == nil:
 		text += " No live session; read receipt not sent."
-	default:
+	case !s.live.Ready():
 		text += " Read receipt not sent: " + s.liveDownText() + "."
+	default:
+		sent, readErr := s.live.MarkRead(ctx, chatID, receiptUpTo)
+		out.ReceiptSent = sent
+		if readErr != nil {
+			out.ReceiptError = readErr.Error()
+		}
+		if sent {
+			out.ReceiptUpTo = time.UnixMilli(receiptUpTo).In(s.loc).Format(time.RFC3339Nano)
+			out.ReceiptUpToMS = receiptUpTo
+		}
+		switch {
+		case sent && readErr != nil:
+			text += " Some read receipts sent. Further receipts stopped: " + out.ReceiptError
+		case readErr != nil:
+			text += " Local only; read receipt failed: " + out.ReceiptError
+		case sent:
+			text += " Read receipt sent."
+		default:
+			text += " Read receipt not sent: no incoming messages to acknowledge."
+		}
+		if sent && receiptUpTo < out.UpToMS {
+			text += " Receipt limit: " + out.ReceiptUpTo + "."
+		}
 	}
 	return textResult(text), out, nil
 }

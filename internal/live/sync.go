@@ -872,59 +872,56 @@ func (s *Syncer) resolveChat(otherID int64, name string, ts int64) (chatID strin
 	return chatID, true, nil
 }
 
-// MarkRead sends a read receipt for the incoming messages up to until.
-// It reports false when no receipt was sent.
+// MarkRead reports whether at least one receipt went out. A later group
+// participant can fail after earlier receipts have already been sent.
 func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) (bool, error) {
-	if s.sender == nil {
-		return false, fmt.Errorf("live Messenger is not configured")
-	}
-	if s.expired.Load() {
-		return false, fmt.Errorf("live Messenger session expired; run `mezzenger login`")
-	}
-	if !s.sender.Ready() {
-		return false, fmt.Errorf("live Messenger is not connected")
-	}
-	chat, err := s.store.Chat(ctx, chatID)
-	if err != nil {
-		return false, err
-	}
-	to := chat.LiveJID
-	if to == "" && chat.FBThreadKey != 0 {
-		to = waTypes.NewJID(strconv.FormatInt(chat.FBThreadKey, 10), waTypes.MessengerServer).String()
-	}
-	if to == "" {
-		return false, fmt.Errorf("chat %q is not linked to live", chatID)
-	}
-	if err = checkLiveLinkTrust(chat); err != nil {
-		return false, err
-	}
 	if until <= 0 {
 		return false, nil
+	}
+	to, err := s.liveAddress(ctx, chatID, nil)
+	if err != nil {
+		return false, err
 	}
 	inbound, err := s.store.InboundMessages(ctx, chatID, until, 100)
 	if err != nil {
 		return false, fmt.Errorf("read inbound messages: %w", err)
 	}
-	if len(inbound) == 0 {
-		return false, nil
+
+	// A receipt has one participant. Batch in newest-first order and
+	// validate every group author before sending anything.
+	group := strings.HasSuffix(to, "@"+waTypes.GroupServer)
+	bySender := make(map[string][]string)
+	var senders []string
+	for _, message := range inbound {
+		// Export IDs can contain names. Neither those nor inbox IDs
+		// belong on the encrypted socket, even after a confirmed link.
+		if !store.LiveMessageID(message.ID) {
+			continue
+		}
+		sender := to
+		if group {
+			sender = jidFromContact(s.store.CanonicalContactID(message.SenderID))
+			if sender == "" || sender == s.meJID() {
+				return false, errors.New("cannot identify the sender of an incoming group message")
+			}
+		}
+		if len(bySender[sender]) == 0 {
+			senders = append(senders, sender)
+		}
+		bySender[sender] = append(bySender[sender], message.ID)
 	}
-	ids := make([]string, len(inbound))
-	for i, message := range inbound {
-		ids[i] = message.ID
+	for i, sender := range senders {
+		if err := s.sender.MarkRead(ctx, bySender[sender], until, to, sender); err != nil {
+			return i > 0, err
+		}
 	}
-	senderJID := jidFromContact(inbound[0].SenderID)
-	if senderJID == "" {
-		senderJID = to
-	}
-	if err := s.sender.MarkRead(ctx, ids, until, to, senderJID); err != nil {
-		return false, err
-	}
-	return true, nil
+	return len(senders) > 0, nil
 }
 
 func jidFromContact(id string) string {
 	user := strings.TrimPrefix(id, "fbp:")
-	if user == id || user == "" {
+	n, err := strconv.ParseInt(user, 10, 64)
+	if err != nil || n <= 0 || contactID(n) != id {
 		return ""
 	}
 	return waTypes.NewJID(user, waTypes.MessengerServer).String()

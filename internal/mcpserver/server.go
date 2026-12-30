@@ -91,7 +91,7 @@ type liveState interface {
 type Live interface {
 	Ready() bool
 	SendApproved(ctx context.Context, recipient store.ReplyRecipient, text string) (string, error)
-	// MarkRead reports whether a read receipt was sent.
+	// MarkRead reports whether any receipt was sent, even on partial failure.
 	MarkRead(ctx context.Context, chatID string, until int64) (bool, error)
 }
 
