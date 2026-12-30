@@ -284,7 +284,7 @@ func TestSyncerRefusesUnconfirmedArchiveLink(t *testing.T) {
 	if sender.jid != "" {
 		t.Fatalf("unconfirmed archive link was sent to %q", sender.jid)
 	}
-	if err := syncer.MarkRead(ctx, "fb:archive:1", 100); err == nil || !strings.Contains(err.Error(), "unconfirmed live association") {
+	if _, err := syncer.MarkRead(ctx, "fb:archive:1", 100); err == nil || !strings.Contains(err.Error(), "unconfirmed live association") {
 		t.Fatalf("unconfirmed archive read receipt: %v", err)
 	}
 	if sender.readChat != "" {
@@ -1028,7 +1028,7 @@ func TestSyncerMarksReadLive(t *testing.T) {
 	}
 	sender := &fakeSender{ready: true}
 	syncer := NewSyncer(ctx, st, 111, "Me", sender, nil, zerolog.Nop())
-	if err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
+	if _, err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.readIDs) != 1 || sender.readIDs[0] != "m1" || sender.readTS != 1000 {
@@ -1044,13 +1044,13 @@ func TestSyncerMarksReadLive(t *testing.T) {
 	if err := st.UpsertMessages(ctx, []store.Message{{ChatID: "fb:live:group:999@g.us", ID: "g1", SenderID: "fbp:333", TS: 2000, Text: "grup", Kind: "text"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncer.MarkRead(ctx, "fb:live:group:999@g.us", 2000); err != nil {
+	if _, err := syncer.MarkRead(ctx, "fb:live:group:999@g.us", 2000); err != nil {
 		t.Fatal(err)
 	}
 	if sender.readChat != "999@g.us" || sender.readSender != "333@msgr" || len(sender.readIDs) != 1 {
 		t.Fatalf("group receipt: %#v", sender)
 	}
-	if err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
+	if _, err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
 		t.Fatal(err)
 	}
 }

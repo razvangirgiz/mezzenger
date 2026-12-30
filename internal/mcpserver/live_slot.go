@@ -43,8 +43,8 @@ func (connectingLive) SendApproved(context.Context, store.ReplyRecipient, string
 	return "", fmt.Errorf("%w: live Messenger is connecting", store.ErrReplyNotSent)
 }
 
-func (connectingLive) MarkRead(context.Context, string, int64) error {
-	return fmt.Errorf("live Messenger is connecting")
+func (connectingLive) MarkRead(context.Context, string, int64) (bool, error) {
+	return false, fmt.Errorf("live Messenger is connecting")
 }
 
 func (connectingLive) LiveStatus() (bool, bool, time.Time) {
@@ -97,10 +97,10 @@ func (s *LiveSlot) ExecuteDraft(ctx context.Context, recipient store.ReplyRecipi
 }
 
 // MarkRead forwards to the owned client.
-func (s *LiveSlot) MarkRead(ctx context.Context, chatID string, until int64) error {
+func (s *LiveSlot) MarkRead(ctx context.Context, chatID string, until int64) (bool, error) {
 	cur := s.get()
 	if cur == nil {
-		return fmt.Errorf("live Messenger is not configured")
+		return false, fmt.Errorf("live Messenger is not configured")
 	}
 	return cur.MarkRead(ctx, chatID, until)
 }

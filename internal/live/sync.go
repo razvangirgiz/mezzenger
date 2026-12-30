@@ -873,39 +873,40 @@ func (s *Syncer) resolveChat(otherID int64, name string, ts int64) (chatID strin
 }
 
 // MarkRead sends a read receipt for the incoming messages up to until.
-func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) error {
+// It reports false when no receipt was sent.
+func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) (bool, error) {
 	if s.sender == nil {
-		return fmt.Errorf("live Messenger is not configured")
+		return false, fmt.Errorf("live Messenger is not configured")
 	}
 	if s.expired.Load() {
-		return fmt.Errorf("live Messenger session expired; run `mezzenger login`")
+		return false, fmt.Errorf("live Messenger session expired; run `mezzenger login`")
 	}
 	if !s.sender.Ready() {
-		return fmt.Errorf("live Messenger is not connected")
+		return false, fmt.Errorf("live Messenger is not connected")
 	}
 	chat, err := s.store.Chat(ctx, chatID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	to := chat.LiveJID
 	if to == "" && chat.FBThreadKey != 0 {
 		to = waTypes.NewJID(strconv.FormatInt(chat.FBThreadKey, 10), waTypes.MessengerServer).String()
 	}
 	if to == "" {
-		return fmt.Errorf("chat %q is not linked to live", chatID)
+		return false, fmt.Errorf("chat %q is not linked to live", chatID)
 	}
 	if err = checkLiveLinkTrust(chat); err != nil {
-		return err
+		return false, err
 	}
 	if until <= 0 {
 		until = time.Now().UnixMilli()
 	}
 	inbound, err := s.store.InboundMessages(ctx, chatID, until, 100)
 	if err != nil {
-		return fmt.Errorf("read inbound messages: %w", err)
+		return false, fmt.Errorf("read inbound messages: %w", err)
 	}
 	if len(inbound) == 0 {
-		return nil
+		return false, nil
 	}
 	ids := make([]string, len(inbound))
 	for i, message := range inbound {
@@ -915,7 +916,10 @@ func (s *Syncer) MarkRead(ctx context.Context, chatID string, until int64) error
 	if senderJID == "" {
 		senderJID = to
 	}
-	return s.sender.MarkRead(ctx, ids, until, to, senderJID)
+	if err := s.sender.MarkRead(ctx, ids, until, to, senderJID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func jidFromContact(id string) string {

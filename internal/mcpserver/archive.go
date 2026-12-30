@@ -630,17 +630,22 @@ func (s *server) markRead(ctx context.Context, _ *mcp.CallToolRequest, in markRe
 		return nil, markReadOutput{}, fmt.Errorf("read unread count: %w", err)
 	}
 	out := markReadOutput{ChatID: chat.ID, Name: chat.Name, UpTo: s.when(upTo), UpToMS: upTo, Unread: unread}
+	noIncoming := false
 	if s.live != nil && s.live.Ready() {
-		if err = s.live.MarkRead(ctx, chatID, upTo); err != nil {
-			out.ReceiptError = err.Error()
+		sent, readErr := s.live.MarkRead(ctx, chatID, upTo)
+		if readErr != nil {
+			out.ReceiptError = readErr.Error()
 		} else {
-			out.ReceiptSent = true
+			out.ReceiptSent = sent
+			noIncoming = !sent
 		}
 	}
 	text := fmt.Sprintf("Marked %s (%s) read up to %s. Unread messages: %d.", displayName(chat.Name), chat.ID, out.UpTo, unread)
 	switch {
 	case out.ReceiptSent:
 		text += " Read receipt sent."
+	case noIncoming:
+		text += " Read receipt not sent: no incoming messages to acknowledge."
 	case out.ReceiptError != "":
 		text += " Local only; read receipt failed: " + out.ReceiptError
 	case s.live == nil:

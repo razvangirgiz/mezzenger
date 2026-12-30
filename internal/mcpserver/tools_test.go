@@ -1151,11 +1151,11 @@ type fakeLive struct {
 
 func (f *fakeLive) Ready() bool { return f.ready }
 
-func (f *fakeLive) MarkRead(ctx context.Context, chatID string, until int64) error {
+func (f *fakeLive) MarkRead(ctx context.Context, chatID string, until int64) (bool, error) {
 	f.readChat = chatID
 	f.readUntil = until
 	f.readCalls++
-	return f.readErr
+	return f.readErr == nil, f.readErr
 }
 
 func (f *fakeLive) SendApproved(ctx context.Context, recipient store.ReplyRecipient, text string) (string, error) {
