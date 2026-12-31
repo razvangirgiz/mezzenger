@@ -105,8 +105,8 @@ func usage() {
   mezzenger version                     print the version
 
 Serve flags:
-  -allow-send  register send_message, react_to_message, edit_message and unsend_message;
-               off unless this flag or MEZZENGER_ALLOW_SEND=1 is set. Every write is a draft the user approves.
+  -allow-send  enable send_message, react_to_message, edit_message and unsend_message
+               (or MEZZENGER_ALLOW_SEND=1). Live mark_read can send read receipts without this flag.
   -send-client-approval-only  every send asks the user in the MCP client; approve-draft approvals are ignored
                (or MEZZENGER_SEND_CLIENT_APPROVAL_ONLY=1)
   -send-without-approval  send drafts without asking the user, for a trusted client that cannot answer
@@ -116,7 +116,7 @@ Serve flags:
                MEZZENGER_SEND_GROUPS=off refuses group chats (default on),
                MEZZENGER_SEND_ALLOW_GROUPS=<chat_id,...> allows only these groups,
                MEZZENGER_REACT_WITHOUT_APPROVAL=1 sends reactions without the approval prompt.
-               Every write is journaled to sent-messages.jsonl beside the database.
+               Draft sends are logged in sent-messages.jsonl beside the database.
   -compact-tools=false  list every tool, not only the core ones (or MEZZENGER_COMPACT_TOOLS=0)
   -compact-output  each result once, as text, without duplicate JSON (or MEZZENGER_COMPACT_OUTPUT=1)
   Output format (environment): MEZZENGER_ANSWER_FORMAT=auto (default: text for assistant clients,
@@ -156,7 +156,7 @@ func serveCmd(args []string) {
 	session := fs.String("session", "", "live session file (default next to the database)")
 	archiveOnly := fs.Bool("archive-only", false, "serve the archive without opening a live session")
 	readOnly := fs.Bool("read-only", false, "local search only (requires -archive-only and explicit absolute -db)")
-	allowSend := fs.Bool("allow-send", sendAllowed(false), "register send_message (or set MEZZENGER_ALLOW_SEND=1)")
+	allowSend := fs.Bool("allow-send", sendAllowed(false), "enable draft sending (or set MEZZENGER_ALLOW_SEND=1). Live mark_read can send read receipts without this flag")
 	clientApprovalOnly := fs.Bool("send-client-approval-only", false, "ignore approve-draft approvals; every send asks the user in the MCP client (or MEZZENGER_SEND_CLIENT_APPROVAL_ONLY=1)")
 	withoutApproval := fs.Bool("send-without-approval", strings.TrimSpace(os.Getenv("MEZZENGER_SEND_WITHOUT_APPROVAL")) == "1", "send drafts without asking the user; limits, group rules and the journal still apply (or MEZZENGER_SEND_WITHOUT_APPROVAL=1)")
 	compactTools := fs.Bool("compact-tools", compactToolsFromEnv(), "list the core MCP tools only; the others still answer direct calls (or MEZZENGER_COMPACT_TOOLS=0 to list all)")

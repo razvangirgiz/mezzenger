@@ -361,7 +361,7 @@ type syncLive struct {
 
 func (l *syncLive) Ready() bool { return true }
 
-func (l *syncLive) MarkRead(context.Context, string, int64) error { return nil }
+func (l *syncLive) MarkRead(context.Context, string, int64) (bool, error) { return true, nil }
 
 func (l *syncLive) SendApproved(ctx context.Context, r store.ReplyRecipient, text string) (string, error) {
 	l.mu.Lock()

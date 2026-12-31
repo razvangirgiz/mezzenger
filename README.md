@@ -70,7 +70,9 @@ With a session, new messages arrive as they are sent, including those in end-to-
 
 It opens a separate browser window where you log in to Facebook. `serve` then connects on its own and reconnects when the connection drops. The session file gives full access to your Facebook account, so treat it like a password. [docs/live.md](docs/live.md) covers the login, the risks, the limits and how to remove the device.
 
-**Sending is off** until you start the server with `-allow-send`. Every message, reply, file, reaction, edit or unsend is then a draft: you approve the exact recipient and content in your MCP client, or in a terminal with `mezzenger approve-draft`. Writes are limited to 10 an hour and recorded in a local journal. Chats that are not end-to-end encrypted on Messenger are read-only.
+**Sending messages is off** unless you use `-allow-send` or `MEZZENGER_ALLOW_SEND=1`. Each message, reply, file, reaction, edit or unsend starts as a draft. By default you approve the recipient and content in your MCP client or with `mezzenger approve-draft`. Draft sends are logged locally and limited to 10 an hour by default. Chats without end-to-end encryption are read-only.
+
+**Read receipts are separate.** With a live connection, [`mark_read`](docs/mcp.md#mark_read) can send read receipts to Facebook even without `-allow-send`. To read without sending a receipt, use `read_messages`.
 
 A [webhook](docs/webhooks.md) can wake an agent when a message arrives, instead of polling.
 
@@ -78,7 +80,7 @@ A [webhook](docs/webhooks.md) can wake an agent when a message arrives, instead 
 
 | To | Tools |
 | --- | --- |
-| Catch up | `catch_up`, `work_inbox`, `unread_digest`, `feed`, `summarize_chat` |
+| Catch up | `catch_up`, `work_inbox`, `unread_digest`, `feed`, `summarize_chat`, `mark_read` |
 | Search | `search` (words and meaning together), `search_messages`, `semantic_search`, `search_by_image` |
 | Read | `list_chats`, `read_messages`, `get_message`, `get_media` |
 | Know people | `find_contacts`, `get_contact`, `get_group_info`, plus local tags, notes, facts and next steps (start with `MEZZENGER_COMPACT_TOOLS=0` to list these tools) |

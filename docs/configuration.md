@@ -4,11 +4,11 @@ Everything here is optional. Flags belong to `mezzenger serve`; variables go in 
 
 ## Sending
 
-Off by default. [mcp.md](mcp.md#send_message) explains drafts, approval and the journal.
+Draft sending is off by default. These settings control [drafts](mcp.md#send_message). [Read receipts](mcp.md#mark_read) can still go to Facebook when live is connected.
 
 | Variable | Flag | Meaning |
 | --- | --- | --- |
-| `MEZZENGER_ALLOW_SEND` | `-allow-send` | Register the tools that write to Messenger. |
+| `MEZZENGER_ALLOW_SEND` | `-allow-send` | Enable sending drafts, including reactions, edits and unsends. |
 | `MEZZENGER_SEND_CLIENT_APPROVAL_ONLY` | `-send-client-approval-only` | Accept approval only through the MCP client, not from `mezzenger approve-draft`. |
 | `MEZZENGER_SEND_WITHOUT_APPROVAL` | `-send-without-approval` | Send drafts without asking. Only for one trusted client that cannot show a prompt: whatever drives that client can then write to anyone in your archive. |
 | `MEZZENGER_REACT_WITHOUT_APPROVAL` | | Send reactions without asking. |

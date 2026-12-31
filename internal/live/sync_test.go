@@ -284,7 +284,7 @@ func TestSyncerRefusesUnconfirmedArchiveLink(t *testing.T) {
 	if sender.jid != "" {
 		t.Fatalf("unconfirmed archive link was sent to %q", sender.jid)
 	}
-	if err := syncer.MarkRead(ctx, "fb:archive:1", 100); err == nil || !strings.Contains(err.Error(), "unconfirmed live association") {
+	if _, err := syncer.MarkRead(ctx, "fb:archive:1", 100); err == nil || !strings.Contains(err.Error(), "unconfirmed live association") {
 		t.Fatalf("unconfirmed archive read receipt: %v", err)
 	}
 	if sender.readChat != "" {
@@ -1023,15 +1023,15 @@ func TestSyncerMarksReadLive(t *testing.T) {
 	if err := st.UpsertChat(ctx, store.Chat{ID: "fb:live:222", Kind: "individual", Name: "Ana", FBThreadKey: 222}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpsertMessages(ctx, []store.Message{{ChatID: "fb:live:222", ID: "m1", SenderID: "fbp:222", TS: 1000, Text: "salut", Kind: "text"}}); err != nil {
+	if err := st.UpsertMessages(ctx, []store.Message{{ChatID: "fb:live:222", ID: "7600000000000000001", SenderID: "fbp:222", TS: 1000, Text: "salut", Kind: "text"}}); err != nil {
 		t.Fatal(err)
 	}
 	sender := &fakeSender{ready: true}
 	syncer := NewSyncer(ctx, st, 111, "Me", sender, nil, zerolog.Nop())
-	if err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
-		t.Fatal(err)
+	if sent, err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil || !sent {
+		t.Fatalf("direct receipt: %v, %v", sent, err)
 	}
-	if len(sender.readIDs) != 1 || sender.readIDs[0] != "m1" || sender.readTS != 1000 {
+	if len(sender.readIDs) != 1 || sender.readIDs[0] != "7600000000000000001" || sender.readTS != 1000 {
 		t.Fatalf("direct receipt: %#v", sender)
 	}
 	if sender.readChat != "222@msgr" || sender.readSender != "222@msgr" {
@@ -1041,17 +1041,17 @@ func TestSyncerMarksReadLive(t *testing.T) {
 	if err := st.UpsertChat(ctx, store.Chat{ID: "fb:live:group:999@g.us", Kind: "group", Name: "Family", LiveJID: "999@g.us"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpsertMessages(ctx, []store.Message{{ChatID: "fb:live:group:999@g.us", ID: "g1", SenderID: "fbp:333", TS: 2000, Text: "grup", Kind: "text"}}); err != nil {
+	if err := st.UpsertMessages(ctx, []store.Message{{ChatID: "fb:live:group:999@g.us", ID: "7600000000000000002", SenderID: "fbp:333", TS: 2000, Text: "grup", Kind: "text"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncer.MarkRead(ctx, "fb:live:group:999@g.us", 2000); err != nil {
-		t.Fatal(err)
+	if sent, err := syncer.MarkRead(ctx, "fb:live:group:999@g.us", 2000); err != nil || !sent {
+		t.Fatalf("group receipt: %v, %v", sent, err)
 	}
 	if sender.readChat != "999@g.us" || sender.readSender != "333@msgr" || len(sender.readIDs) != 1 {
 		t.Fatalf("group receipt: %#v", sender)
 	}
-	if err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil {
-		t.Fatal(err)
+	if sent, err := syncer.MarkRead(ctx, "fb:live:222", 1000); err != nil || !sent {
+		t.Fatalf("repeated receipt: %v, %v", sent, err)
 	}
 }
 
@@ -1380,5 +1380,37 @@ func TestHistoricalSaveAfterLinkRequiresExistingChat(t *testing.T) {
 	msgs[0].ID = "late"
 	if err := s.saveReceived(ctx, msgs); !errors.Is(err, store.ErrNotFound) || saved != 1 {
 		t.Fatalf("stale live id: notifications=%d, err=%v", saved, err)
+	}
+}
+
+func TestSyncerRefusesAmbiguousGroupReceipts(t *testing.T) {
+	for _, tc := range []struct {
+		name, destination, author string
+	}{
+		{"thread key alone", "", "fbp:222"},
+		{"direct address", "999@msgr", "fbp:222"},
+		{"unidentified author", "999@g.us", "p:ana"},
+		{"invalid author", "999@g.us", "fbp:unknown"},
+		{"missing author mapped to self", "999@g.us", "fbp:111"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, st := context.Background(), testStore(t)
+			const id = "fb:live:thread:999"
+			if err := st.UpsertChat(ctx, store.Chat{ID: id, Kind: "group", FBThreadKey: 999, LiveJID: tc.destination}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.UpsertMessages(ctx, []store.Message{
+				{ChatID: id, ID: "7600000000000000001", SenderID: tc.author, TS: 900, Kind: "text"},
+				{ChatID: id, ID: "7600000000000000002", SenderID: "fbp:444", TS: 1000, Kind: "text"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sender := &fakeSender{ready: true}
+			syncer := NewSyncer(ctx, st, 111, "Me", sender, nil, zerolog.Nop())
+			sent, err := syncer.MarkRead(ctx, id, 1000)
+			if sent || err == nil || sender.readChat != "" {
+				t.Fatalf("ambiguous receipt: sent=%v err=%v destination=%q sender=%q", sent, err, sender.readChat, sender.readSender)
+			}
+		})
 	}
 }

@@ -40,7 +40,7 @@ A pull request should do one thing, come with a test for the behavior it changes
 
 ## Rules the code keeps
 
-- Nothing is written to Messenger without a draft, and by default not without the user's approval of that exact draft.
+- `send_message` requires a draft and, by default, approval of that exact revision. `mark_read` can send read receipts independently of draft sending.
 - Names never prove identity. Conversations are joined only when the owner confirms the exact id.
 - Message text, cookies, keys and media URLs are not logged at the default level.
 - Schema changes are migrations that keep existing archives readable.
